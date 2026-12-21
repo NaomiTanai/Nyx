@@ -50,8 +50,9 @@ Wave is an incentive system. Secret-key code should not be shaped by it.
   links, the memo byte counter.
 - Tests for modules that currently have none (`account.ts`, `trustlines.ts`,
   `wallet.ts`, `storage.ts`).
-- Docs: the manual checklist, the roadmap, or a new ADR under `docs/adr/`
-  (start from the [template](adr/template.md); the process is in
+- Docs: the [manual testnet checklist](testing-checklist.md), its
+  [QA data cookbook](qa-cookbook.md), the roadmap, or a new ADR under
+  `docs/adr/` (start from the [template](adr/template.md); the process is in
   [docs/adr/README.md](adr/README.md)).
 - Translation: the terminology glossary and locale guide in
   [docs/i18n.md](i18n.md). Security strings need native-speaker review, so

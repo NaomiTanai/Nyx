@@ -9,9 +9,9 @@ const LABELS: Record<RpcHealthResult["status"], string> = {
   "wrong-network": "Wrong network", unknown: "Freshness unknown",
 };
 const TONES: Record<RpcHealthResult["status"], string> = {
-  healthy: "bg-green-50 text-green-700", lagging: "bg-amber-50 text-amber-700",
-  unreachable: "bg-red-50 text-red-700", "wrong-network": "bg-red-100 text-red-800",
-  unknown: "bg-amber-50 text-amber-700",
+  healthy: "bg-success/10 text-success", lagging: "bg-blush-100 text-blush-700",
+  unreachable: "bg-danger/10 text-danger", "wrong-network": "bg-danger/20 text-danger",
+  unknown: "bg-blush-100 text-blush-700",
 };
 
 export function RpcHealthBadge() {
@@ -65,7 +65,7 @@ export function RpcHealthBadge() {
     <div className="relative">
       <button type="button" aria-expanded={expanded}
         onClick={() => setExpanded((value) => !value)}
-        className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${TONES[result.status]}`}>
+        className={`inline-flex min-h-[var(--nyx-control-min-height)] items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${TONES[result.status]}`}>
         {LABELS[result.status]}
       </button>
       {expanded && (

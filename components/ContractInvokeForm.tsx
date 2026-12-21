@@ -6,6 +6,7 @@ import { Card, CardTitle } from "./ui/Card";
 import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
 import { Badge } from "./ui/Badge";
+import { SimulationTemplates } from "./SimulationTemplates";
 import { useWallet } from "./WalletProvider";
 import { friendlyErrorMessage } from "../lib/errors";
 import { isValidContractId } from "../lib/stellar/validation";
@@ -365,6 +366,21 @@ export function ContractInvokeForm({
           </div>
         )}
       </Card>
+
+      <SimulationTemplates
+        current={{ contractId, functionName, args: rows.map(({ type, value }) => ({ type, value })) }}
+        disabled={simulating}
+        onApply={(input) => {
+          setContractId(input.contractId);
+          setFunctionName(input.functionName);
+          setRows(input.args.map((arg) => ({ ...arg, id: nextRowId++ })));
+          setContractError(undefined);
+          setFunctionError(undefined);
+          setArgErrors([]);
+          setPreview(null);
+          setSimulationError(null);
+        }}
+      />
 
       <div aria-live="polite">
         {simulationError && (

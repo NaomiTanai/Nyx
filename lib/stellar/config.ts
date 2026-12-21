@@ -54,11 +54,29 @@ export function explorerTxUrl(hash: string): string {
   return `${stellarConfig.explorerBaseUrl}/tx/${hash}`;
 }
 
+/**
+ * Build an explorer transaction link for a named network, derived only
+ * from the hash. Returns null for an unknown network instead of
+ * guessing a base URL. Used by anchor receipts, whose record carries
+ * its own network and must never trust a supplied URL.
+ */
+export function explorerTxUrlForNetwork(network: string, hash: string): string | null {
+  const settings = NETWORKS[network as StellarNetwork];
+  return settings ? `${settings.explorerBaseUrl}/tx/${hash}` : null;
+}
+
 /** Build a link to an account in the explorer. */
 export function explorerAccountUrl(address: string): string {
   return `${stellarConfig.explorerBaseUrl}/account/${address}`;
 }
 
+/** Build the configured Friendbot funding URL without ad-hoc query strings. */
+export function friendbotAccountUrl(address: string): string | null {
+  if (!stellarConfig.friendbotUrl) return null;
+  const url = new URL(stellarConfig.friendbotUrl);
+  url.searchParams.set("addr", address);
+  return url.toString();
+}
 /**
  * StreamPay companion settings (read-only stream viewer). Optional deploy
  * config: without a contract id the panel explains that it is not

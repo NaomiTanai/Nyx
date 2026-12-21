@@ -4,7 +4,7 @@ import { useEffect, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
 import { useWallet } from "./WalletProvider";
-import { gateDecision } from "../lib/wallet/gate";
+import { gateDecision } from "../lib/route-gate";
 
 /**
  * Client-side redirect rules for the self-custody wallet: no wallet stored
@@ -13,7 +13,7 @@ import { gateDecision } from "../lib/wallet/gate";
  * public key exists. localStorage is browser-only, so this must be a client
  * component; middleware cannot see the keystore blob.
  *
- * The decision table lives in `lib/wallet/gate.ts` (issue #21) so the
+ * The decision table lives in `lib/route-gate.ts` (issue #21) so the
  * route-by-route lock invariants are unit-tested; this component only
  * applies the decision.
  */

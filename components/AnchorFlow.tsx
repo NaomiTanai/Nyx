@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { AnchorReceiptCard } from "./AnchorReceipt";
 import { Button } from "./ui/Button";
 import { Card, CardTitle } from "./ui/Card";
 import { Input } from "./ui/Input";
 import { useWallet } from "./WalletProvider";
+import { buildAnchorReceipt, type AnchorReceipt } from "../lib/anchors/receipt";
 import { friendlyErrorMessage } from "../lib/errors";
 import { stellarConfig } from "../lib/stellar/config";
 import { isValidAmount, isValidMemo } from "../lib/stellar/validation";
@@ -73,6 +75,7 @@ export function AnchorFlow({
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [checkingId, setCheckingId] = useState<string | null>(null);
+  const [receiptForId, setReceiptForId] = useState<string | null>(null);
 
   // Double-submit guard: a ref, so two clicks in the same tick cannot both
   // pass before React re-renders the disabled state. Sep24Client is also
@@ -292,6 +295,29 @@ export function AnchorFlow({
     }
   };
 
+  // Redacted support receipt for a local record (issue #127). Built
+  // only from what Nyx already stored on this device; the memo content
+  // is withheld by the receipt builder and no hash is invented.
+  const receiptFor = (record: PendingAnchorRecord): AnchorReceipt | null => {
+    const recordAnchor = anchors.find((a) => a.id === record.anchorId);
+    try {
+      return buildAnchorReceipt({
+        anchorDomain: recordAnchor?.homeDomain ?? record.anchorName,
+        transactionId: record.id,
+        direction: record.direction,
+        assetCode: record.assetCode,
+        issuer: record.assetIssuer,
+        amount: record.amount ?? "not specified in Nyx",
+        status: record.status ?? record.state,
+        statusHistory: [{ status: "started", at: record.createdAt }],
+        network: stellarConfig.name,
+        memo: record.memo ?? undefined,
+      });
+    } catch {
+      return null;
+    }
+  };
+
   const pendingList = pending.length > 0 && (
     <Card className="mx-auto mt-4 max-w-md">
       <CardTitle>Anchor sessions on this device</CardTitle>
@@ -331,10 +357,32 @@ export function AnchorFlow({
               >
                 {checkingId === record.id ? "Checking…" : "Check status"}
               </Button>
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  setReceiptForId(receiptForId === record.id ? null : record.id)
+                }
+                aria-expanded={receiptForId === record.id}
+              >
+                {receiptForId === record.id ? "Hide receipt" : "Support receipt"}
+              </Button>
               <Button variant="ghost" onClick={() => dismiss(record.id)}>
                 Dismiss
               </Button>
             </div>
+            {receiptForId === record.id &&
+              (() => {
+                const receipt = receiptFor(record);
+                return receipt ? (
+                  <div className="mt-3">
+                    <AnchorReceiptCard receipt={receipt} />
+                  </div>
+                ) : (
+                  <p className="mt-3 text-sm text-danger">
+                    A receipt could not be generated safely for this record.
+                  </p>
+                );
+              })()}
           </li>
         ))}
       </ul>

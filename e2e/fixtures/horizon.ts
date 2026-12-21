@@ -500,6 +500,21 @@ export async function mockHorizon(
       return;
     }
 
+    // GET /accounts/{id}/offers — open-offers viewer on trustlines page.
+    // No fixture scenario has open offers, so the page is empty.
+    if (
+      method === "GET" &&
+      segments.length === 3 &&
+      segments[0] === "accounts" &&
+      segments[2] === "offers"
+    ) {
+      await fulfillJson(route, 200, {
+        _links: { self: { href: url.href } },
+        _embedded: { records: [] },
+      });
+      return;
+    }
+
     // GET /transactions/{hash} — memo enrichment for history rows.
     if (method === "GET" && segments.length === 2 && segments[0] === "transactions") {
       const hash = segments[1];

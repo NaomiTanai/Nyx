@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { ExternalLink } from "./ui/ExternalLink";
+
 import { stellarConfig } from "../lib/stellar/config";
 
 /**
@@ -22,12 +24,12 @@ export function NetworkBanner() {
       aria-label="Network notice"
       className={`border-b px-4 py-1.5 text-center text-xs ${
         isTestnet
-          ? "border-blush-200 bg-blush-100 text-ink"
-          : "border-danger/30 bg-danger/10 text-danger"
+          ? "border-blush-200 bg-blush-100 text-ink dark:text-ink-dark"
+          : "border-danger/30 bg-danger/10 text-danger dark:text-danger-dark"
       }`}
     >
       <span className="font-semibold uppercase tracking-wide">{stellarConfig.name}</span>
-      <span className="mx-2 text-dim" aria-hidden="true">
+      <span className="mx-2 text-dim dark:text-dim-dark" aria-hidden="true">
         ·
       </span>
       {isTestnet ? (
@@ -39,33 +41,29 @@ export function NetworkBanner() {
           Real funds. Transactions are irreversible — double-check every address.
         </span>
       )}
-      <span className="mx-2 text-dim" aria-hidden="true">
+      <span className="mx-2 text-dim dark:text-dim-dark" aria-hidden="true">
         ·
       </span>
-      <a
-        className="font-medium text-blush-700 underline underline-offset-2 hover:text-blush-600"
+      <ExternalLink
+        className="font-medium text-blush-500 hover:text-blush-600"
         href={stellarConfig.explorerBaseUrl}
-        target="_blank"
-        rel="noopener noreferrer"
       >
         Explorer
-      </a>
+      </ExternalLink>
       {stellarConfig.friendbotUrl && (
         <>
-          <span className="mx-2 text-dim" aria-hidden="true">
+          <span className="mx-2 text-dim dark:text-dim-dark" aria-hidden="true">
             ·
           </span>
-          <a
-            className="font-medium text-blush-700 underline underline-offset-2 hover:text-blush-600"
+          <ExternalLink
+            className="font-medium text-blush-500 hover:text-blush-600"
             href={stellarConfig.friendbotUrl}
-            target="_blank"
-            rel="noopener noreferrer"
           >
             Friendbot
-          </a>
+          </ExternalLink>
         </>
       )}
-      <span className="mx-2 text-dim" aria-hidden="true">
+      <span className="mx-2 text-dim dark:text-dim-dark" aria-hidden="true">
         ·
       </span>
       <Link

@@ -8,7 +8,7 @@ import {
   gateDecision,
   sensitiveRenderAllowed,
   type WalletLifecycleStatus,
-} from "../lib/wallet/gate";
+} from "../lib/route-gate";
 
 /**
  * Lock-state invariant matrix (issue #21).
@@ -41,7 +41,7 @@ describe("route matrix completeness", () => {
     const matrixPaths = ROUTE_MATRIX.map((r) => r.path).sort();
     expect(
       appRoutes(),
-      "invariant: every app route must be in ROUTE_MATRIX (lib/wallet/gate.ts) and docs/testing-checklist.md"
+      "invariant: every app route must be in ROUTE_MATRIX (lib/route-gate.ts) and docs/testing-checklist.md"
     ).toEqual(matrixPaths);
     for (const route of ROUTE_MATRIX) {
       expect(

@@ -1,4 +1,4 @@
-import { Address, StrKey, xdr } from "@stellar/stellar-sdk";
+import { Address, Asset, StrKey, xdr } from "@stellar/stellar-sdk";
 
 import { stroopsToAmount } from "../stellar/validation";
 import { decodeScVal } from "./args";
@@ -17,6 +17,30 @@ import { describeLedgerKey, type FootprintEntry } from "./rpc";
  * anything cannot be decoded the result is an explicit cannot-review state,
  * never a partial pass.
  */
+
+/**
+ * SAC contract ids for held balances, for the write-footprint risk check.
+ * Lives here so UI components never import the Stellar SDK directly
+ * (module-boundary rule); malformed assets are skipped.
+ */
+export function assetContractIds(
+  balances: { assetCode: string; assetIssuer?: string | null }[],
+  networkPassphrase: string
+): string[] {
+  return balances.flatMap((b) => {
+    try {
+      const asset =
+        b.assetCode === "native"
+          ? Asset.native()
+          : b.assetIssuer
+            ? new Asset(b.assetCode, b.assetIssuer)
+            : null;
+      return asset ? [asset.contractId(networkPassphrase)] : [];
+    } catch {
+      return [];
+    }
+  });
+}
 
 /** Default total-fee warning threshold: 1 XLM, in stroops. */
 export const DEFAULT_FEE_WARNING_THRESHOLD_STROOPS = 10_000_000n;

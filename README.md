@@ -82,6 +82,10 @@ and PR.
 | `EADDRINUSE: address already in use :::3000` or stale dev chunks                                      | Another process holds port 3000, or `.next` cache is out of date after switching branches          | Run `PORT=3001 npm run dev`, or clear cache with `rm -rf .next && npm run dev`                                                                |
 | `npm ci` or Vitest fails on Node version / `crypto` APIs                                              | Node version older than `22.12.0`                                                                  | Switch to Node `>= 22.12.0` (e.g. `nvm use 22`) and re-run `npm ci`                                                                           |
 
+Before a PR or a release, read the [release runbook](docs/release.md), the
+[testing checklist and regression matrix](docs/testing-checklist.md), and the
+[changelog process](CHANGELOG.md#changelog-process).
+
 ## Deploying
 
 Nyx is configured for **Netlify** (see [`netlify.toml`](netlify.toml)): the
@@ -125,6 +129,18 @@ disappear. If you go static, move those headers to host-level configuration
 | [Maintainers](MAINTAINERS.md)                  | Ownership and response windows              |
 | [Contributing](CONTRIBUTING.md)                | Setup, conventions, PR checklist            |
 | [Changelog](CHANGELOG.md)                      | Release notes (Keep a Changelog)            |
+| Doc                                            | What's inside                                    |
+| ---------------------------------------------- | ------------------------------------------------ |
+| [Architecture](docs/architecture.md)           | Layers, data flow, where phases 2–3 plug in      |
+| [Security](docs/security.md)                   | Key handling, threat model, out of scope         |
+| [Testing checklist](docs/testing-checklist.md) | Manual testnet walkthrough and regression matrix |
+| [Roadmap](docs/roadmap.md)                     | Bill payments and anchor off-ramping             |
+| [Contributor backlog](docs/backlog.md)         | Scoped issues ready to pick up                   |
+| [Wave guide](docs/wave.md)                     | Contributing through a Drips Stellar Wave        |
+| [Release runbook](docs/release.md)             | Pre-release, preview, deploy, rollback, monitor  |
+| [Maintainers](MAINTAINERS.md)                  | Ownership and response windows                   |
+| [Contributing](CONTRIBUTING.md)                | Setup, conventions, PR checklist                 |
+| [Changelog](CHANGELOG.md)                      | Release notes and changelog process              |
 
 ## License
 

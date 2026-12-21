@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Badge } from "./ui/Badge";
+import { ExternalLink } from "./ui/ExternalLink";
 import { useWallet } from "./WalletProvider";
 import { explorerTxUrl } from "../lib/stellar/config";
 import {
@@ -150,14 +151,12 @@ export function TxStatusList({ entries }: { entries: TrackedTransaction[] }) {
                 {entry.detail}
               </p>
             )}
-            <a
+            <ExternalLink
               href={explorerTxUrl(entry.hash)}
-              target="_blank"
-              rel="noreferrer"
               className="mt-1 inline-block text-xs font-medium text-blush-500 hover:text-blush-600"
             >
               view in explorer
-            </a>
+            </ExternalLink>
           </li>
         ))}
       </ul>

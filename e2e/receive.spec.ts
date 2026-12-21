@@ -23,7 +23,7 @@ test("receive shows the wallet address, QR, and copy works", async ({
   await mockHorizon(page, new URL(baseURL!).origin);
   const publicKey = await createWalletViaUi(page);
 
-  await page.getByRole("link", { name: "Receive" }).click();
+  await page.getByRole("link", { name: "Receive", exact: true }).click();
   await expect(page).toHaveURL(/\/receive$/);
   await expect(page.getByRole("heading", { name: "Receive on testnet" })).toBeVisible();
 

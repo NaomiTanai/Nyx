@@ -57,7 +57,9 @@ test("existing trustline lists code, full issuer, and balance", async ({
   await expect(existing.getByText(TEST_ISSUER, { exact: true })).toBeVisible();
   await expect(existing.getByText("25.5000000", { exact: true })).toBeVisible();
   // Non-zero balance cannot be removed.
-  await expect(existing.getByText("balance > 0", { exact: true })).toBeVisible();
+  await expect(
+    existing.getByText("balance 25.5000000 — clear it to remove", { exact: true })
+  ).toBeVisible();
   await expect(existing.getByRole("button", { name: "Remove", exact: true })).toHaveCount(
     0
   );

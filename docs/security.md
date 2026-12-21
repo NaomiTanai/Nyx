@@ -7,15 +7,29 @@ version is [SECURITY.md](../SECURITY.md). For plain-language user answers, see t
 > Status: Nyx holds user keys (encrypted) and has **not** had a professional
 > security review. It is testnet-only until one has happened.
 
+## localStorage keys
+
+Nyx writes three keys to `localStorage`. No other module may add a key without updating this table and `lib/data/local-data.ts`.
+
+| Key                            | Module                  | Clearable via data panel     | Contents                                                                                                                              |
+| ------------------------------ | ----------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `nyx.keystore.v1`              | `lib/wallet/storage.ts` | **No** — wallet removal only | AES-256-GCM encrypted wallet blob (version, KDF params, salt, IV, ciphertext, public key). Never contains the plaintext secret key.   |
+| `nyx.contracts.recent.v1`      | `lib/soroban/recent.ts` | Yes                          | JSON array of up to 8 recent contract simulation entries: `contractId`, `functionName`, `lastUsedAt`. Never contains argument values. |
+| `nyx:anchors:sep24:pending:v1` | `lib/anchors/sep24.ts`  | Yes                          | JSON object of in-progress SEP-24 anchor deposit/withdraw session IDs. Never contains SEP-10 tokens or funds.                         |
+
+**Rules**:
+
+- `nyx.keystore.v1` must never be removed by the data panel. Its removal path is the Log-out / wallet-removal flow in `lib/wallet/storage.ts`.
+- Stored values are sized (by UTF-16 byte count) but never read back or rendered in the data panel (`lib/data/local-data.ts`).
+- Unknown keys (from future features or third-party code sharing the same origin) appear by name and size only.
+
 ## Key handling
 
 - Nyx is **self-custody**: the keypair is generated in the user's browser
   (`Keypair.random()`) or imported from a secret key the user pastes, and is
   encrypted before it ever touches storage. All key material is confined to
   `lib/wallet/` — `keystore.ts` (crypto), `storage.ts` (encrypted blob only),
-  `session.ts` (in-memory unlocked key), `wallet.ts` (lifecycle), and
-  `security-log.ts` (non-sensitive local activity record; never key
-  material — see **Security event log** below). No
+  `session.ts` (in-memory unlocked key), and `wallet.ts` (lifecycle). No
   other module accepts, stores, or transmits a secret key.
 - **Encryption:** AES-256-GCM with a key derived from the user's password via
   PBKDF2-SHA256 at 600,000 iterations, a random 16-byte salt and random
@@ -40,16 +54,34 @@ version is [SECURITY.md](../SECURITY.md). For plain-language user answers, see t
   required variable (`NEXT_PUBLIC_STELLAR_NETWORK`) is public and inlined
   at build time.
 
+## External links
+
+All links that leave Nyx must use the shared ExternalLink component.
+It accepts only absolute HTTPS URLs whose origin exactly matches the
+configured Stellar explorer or (on testnet) Friendbot origin. URLs containing
+embedded usernames or passwords are rejected even if their apparent origin
+would otherwise be allowlisted. Invalid, insecure, and non-allowlisted URLs
+render as non-clickable text.
+
+Allowed links open in a new tab with both noopener and noreferrer, and
+include a screen-reader-only notice that a new tab will open. Do not create
+explorer or Friendbot URLs by concatenating strings in UI components:
+use explorerTxUrl, explorerAccountUrl, or friendbotAccountUrl from
+lib/stellar/config.ts. The Friendbot helper uses URL query parameters so
+the account address is encoded correctly. The repository audit test scans
+all source files under app/ and components/ for raw external anchors;
+new external destinations must be routed through ExternalLink.
+
 ## Trust model
 
-| Component                  | Trust assumption                                                                                                                                                     |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The user's device          | Trusted for OS/browser integrity. A compromised device (keylogger, malicious extension, XSS) can capture the password or an unlocked session                         |
-| The user's password        | The sole secret protecting the stored key; there is no recovery path other than the secret key backup (see [recovery.md](recovery.md) for the state-by-state matrix) |
-| Horizon (SDF public nodes) | Trusted for reads; transaction outcomes are verifiable via explorer links                                                                                            |
-| Network passphrase         | Bound at build time in `config.ts`; `signTransactionXdr` parses the XDR under that passphrase, so a transaction built for another network cannot be signed           |
-| Assets the user trusts     | The user chooses; UI surfaces the issuer address for every non-native asset so a fake asset with a copied code is visible                                            |
-| Federation domains         | Whoever controls a domain's stellar.toml/federation server controls where its names resolve; Nyx binds answers to the typed domain and demands confirmation          |
+| Component                  | Trust assumption                                                                                                                                            |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The user's device          | Trusted for OS/browser integrity. A compromised device (keylogger, malicious extension, XSS) can capture the password or an unlocked session                |
+| The user's password        | The sole secret protecting the stored key; there is no recovery path other than the secret key backup                                                       |
+| Horizon (SDF public nodes) | Trusted for reads; transaction outcomes are verifiable via explorer links                                                                                   |
+| Network passphrase         | Bound at build time in `config.ts`; `signTransactionXdr` parses the XDR under that passphrase, so a transaction built for another network cannot be signed  |
+| Assets the user trusts     | The user chooses; UI surfaces the issuer address for every non-native asset so a fake asset with a copied code is visible                                   |
+| Federation domains         | Whoever controls a domain's stellar.toml/federation server controls where its names resolve; Nyx binds answers to the typed domain and demands confirmation |
 
 ## Threat review
 
@@ -68,8 +100,11 @@ signed.
 **3. Stolen stored blob.** The localStorage blob is AES-GCM-encrypted with a
 PBKDF2-hardened password; offline cracking requires 600,000 SHA-256
 derivations per guess. Weak passwords remain the practical risk — the UI
-requires ≥12 characters and shows a strength meter. A leaked blob plus a
-weak password is equivalent to a leaked key.
+requires ≥12 characters (`MIN_PASSWORD_LENGTH`) and runs a local, UI-free
+strength estimator (`lib/wallet/password-strength.ts`) that penalizes common
+passwords, repetitions, sequences, keyboard walks, and public-key substrings
+with actionable feedback. No password leaves the browser or is logged or
+persisted. A leaked blob plus a weak password is equivalent to a leaked key.
 
 **4. Live-session abuse.** While unlocked, any script running in the page or
 anyone at the screen can sign. Mitigations: the short inactivity lock,
@@ -156,6 +191,36 @@ Mitigations in `lib/stellar/federation.ts` and the send form:
   domains by design). `script-src` remains `'self'`-only; the widened
   connect-src is an exfiltration channel only in a post-XSS world.
 
+**11. Secret-key paste into destination field.**
+`classifyDestinationInput` in `validation.ts` runs on every paste and
+change event in the send form's destination field before the value reaches
+state, validation, or review. It detects four problem cases:
+
+- **Secret seed (S…, 56 chars):** the field is cleared immediately, the value
+  is never stored in React state, never echoed in the UI, never logged, and
+  never sent anywhere. The only output is a fixed warning: _"That looks like
+  a secret key — never share it. If you pasted it anywhere public, move your
+  funds to a new wallet immediately."_ The classifier flags on structural
+  shape (S + 56 chars) rather than requiring a valid checksum, so a
+  corrupted or partial secret paste is still caught.
+- **Muxed address (M…):** cleared with a specific "unsupported" message
+  telling the user to ask for the base G… address. This prevents silent
+  fund loss from truncation, consistent with the federation resolver's own
+  muxed-rejection policy (threat **10**).
+- **Internal whitespace / control characters:** cleared with a prompt to
+  re-paste the unbroken address. Outer whitespace is silently trimmed so a
+  valid address with a trailing newline from a chat app works without user
+  action.
+- **Any other invalid input:** left in the field for the existing
+  field-level validator to describe at review time; the paste guard does not
+  produce a redundant second message for these.
+
+Normal typing and autofill of valid addresses are unaffected. Federation
+(`name*domain`) values bypass the classifier only after the secret-key check
+passes, and only for a well-formed `name*domain` (non-empty parts on both
+sides of `*`). The paste guard is UI-only defence; `buildSendTransaction`
+and the signed-XDR path remain the authoritative gates and do not change.
+
 ## If the user's device is compromised
 
 Advise users (and remember when testing):
@@ -182,88 +247,14 @@ secret-shaped strings (secret keys, signed XDR, password-like fields) via
 and transaction hashes stay readable for support. No key material ever
 exists in logs by design: `lib/wallet/` never logs secrets, and screens
 scrub the plaintext key and password from component state as soon as
-encryption completes.
-
-## Security event log (issue #25)
-
-`lib/wallet/security-log.ts` keeps a local, non-sensitive record of
-security-relevant activity so the owner can spot use they do not
-recognise on this device. It is shown on the status page
-(`components/SecurityActivity.tsx`) in plain language.
-
-**Taxonomy and strict allowlist.** An entry is exactly
-`{ type, at, detail? }` — a type from the table below, a device-clock
-timestamp taken inside the module, and, for `wallet_locked` only, an
-enum detail (`manual` or `automatic_or_tab_close`; the inactivity
-auto-lock, tab close, and provider teardown are indistinguishable from
-the session transition, so the log does not pretend to tell them
-apart). Callers cannot add fields: anything else passed in — passwords,
-secret keys, full addresses, amounts, Horizon responses, free-text
-notes, caller-supplied timestamps — is dropped before persistence, and
-unknown event types are dropped entirely. Adding a type or detail is a
-privacy decision with the same review bar as a new stored field.
-
-| Type                               | Recorded when                                                                                                                        |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `unlock_succeeded`                 | `WalletProvider` observes a locked → unlocked transition                                                                             |
-| `unlock_failed`                    | Unlock screen rejects the password (display-only count; never read back, no lockout/delay/oracle)                                    |
-| `wallet_locked`                    | Unlocked → locked transition, with the detail above                                                                                  |
-| `wallet_created_or_imported`       | No wallet → unlocked transition (create/import opens the session)                                                                    |
-| `backup_confirmed`                 | Create screen's "I've saved my secret key" confirmation (the tick, not proof the backup is correct)                                  |
-| `account_summary_download_started` | Status-page export download is triggered ("started": the browser may still cancel the save, and Nyx cannot observe the file landing) |
-| `account_summary_download_failed`  | Building the account summary throws                                                                                                  |
-
-`unlock_failed` is recorded from the unlock screen's error path
-(`app/unlock/page.tsx`): a failed unlock produces no session
-transition, so it is not observable from `WalletProvider`'s
-subscription and must not be fabricated there. The count is
-display-only — nothing reads it back, so it creates no lockout,
-delay, or oracle, and the generic unlock error is unchanged.
-`backup_confirmed` records the create screen's confirmation tick,
-not proof the backup is correct — Nyx has no re-entry verification
-surface.
-
-**Storage and rotation.** Entries live under `nyx.security-log.v1` in
-localStorage, separate from the keystore blob, as a versioned envelope.
-At most 200 entries and 8 KiB serialized are kept; oldest entries
-rotate out first. Corrupted, oversized, or unknown-version data reads
-as empty-plus-flagged (the viewer says some activity could not be
-read), entries that fail validation are dropped, and extra fields
-planted in storage are stripped before display. Recording over a
-corrupted log starts fresh.
-
-**Not tamper-evident — honestly.** The log sits in the same
-localStorage an attacker with device access can edit or clear, so it
-carries no hash chain or signature: the same attacker could recompute
-either, and the only effect would be false assurance. Entries can be
-forged, removed, or backdated; an empty log proves nothing. Timestamps
-come from the device clock, so clock skew or a changed clock makes
-times approximate and possibly out of order. The viewer copy says all
-of this rather than presenting the log as evidence.
-
-**Shared-device privacy.** Even without addresses or amounts,
-timestamps reveal usage patterns. Mitigations: the viewer is
-**unlocked-only** (a locked viewer would hand that pattern to anyone
-holding the device; while locked it renders only an explanation — no
-entries, counts, or clear button), **log out clears the log** so the
-next person to set up a wallet on the same browser profile does not
-inherit the previous owner's pattern (the log is per browser profile,
-not bound to a wallet, because binding it would require storing an
-address), and the owner can clear it manually. Clearing removes only
-this browser's copy — not screenshots, copies, or browser backups —
-does not affect the wallet, and new activity is recorded afterwards;
-the clear confirmation states exactly that. Residual risk remains:
-anyone who can read the browser profile's storage directly (DevTools,
-profile files) can read the log while the wallet is locked. That is
-inherent to localStorage and is why entries hold nothing sensitive.
-
-**Failure counting creates no oracle.** Recording never throws and its
-result is never branched on: quota, private-mode, and corruption
-failures simply mean an event is not recorded, and unlock behaves
-identically whether logging worked or not. There is no lockout, delay,
-or counter fed by the log, and the generic unlock error is unchanged —
-an attacker learns nothing from the log's existence, and the owner
-cannot be locked out by filling or breaking it.
+encryption completes. Sensitive form fields (passwords, secret-key inputs,
+and one-time secret displays) also register with `useSensitiveField`
+(`components/useSensitiveField.ts`) so they are cleared on `visibilitychange`
+(hidden), `pagehide`, and wallet lock.
+encryption completes. The destination paste guard (`classifyDestinationInput`)
+is an earlier line of defence: a detected secret seed is cleared from the
+field before it ever reaches React state, so it cannot appear in component
+state snapshots, React DevTools, error reports, or the network layer.
 
 ## Out of scope for this phase
 
@@ -294,10 +285,31 @@ CI runs `npm audit --audit-level=high` as a **non-blocking advisory** step
 until the Next 15/16 major lands, per the decision recorded in CHANGELOG.
 The gate should be re-locked after each upgrade chain completes.
 
+## Browser storage persistence and eviction
+
+Nyx stores the encrypted keystore (`nyx.keystore.v1`) in browser
+`localStorage`. Under storage pressure, browsers may evict site data for
+origins that are not marked persistent, and users or browser privacy settings
+can clear site data at any time.
+
+- `lib/storage-health.ts` (surfaced on `/status`) queries only browser-level
+  Storage API metadata (`navigator.storage.persisted()`, `estimate()`, and
+  `persist()`). It **never** reads, inspects, displays, or logs
+  `localStorage` or the keystore blob.
+- Persistent storage reduces the chance of automatic browser eviction, but
+  **cannot** guarantee that site data will never be cleared. The secret-key
+  backup remains the only recovery path.
+- In unsupported browsers or restricted/private contexts where the Storage
+  API is unavailable or throws, the Status page reports honest `Unsupported`
+  or `Unknown` states without blocking wallet use.
+
 ## Open considerations (good contributions)
 
 - A transaction preview hash so users can cross-check what they sign.
-- Address-book / memo protection against look-alike strkeys.
+- Address-book / memo protection against look-alike strkeys remains open.
+  Receive, send review, trustline, and account identity surfaces now group
+  valid account addresses to make manual comparison easier; grouping is a
+  visual aid, not automated look-alike detection.
 - A professional review of `lib/wallet/` before any mainnet use.
 - Optional WebAuthn/passkey wrapping of the keystore password.
 
@@ -410,6 +422,17 @@ check. The maintainer approved this exception on PR #180 **for the
 allowlisted `testanchor.stellar.org` origin only**; any future anchor needs
 its own sign-off, and an integration that does not need the postMessage
 callback must use `noopener` instead.
+
+### SEP-12 KYC data minimisation
+
+Any future anchor flow that requires KYC follows
+[ADR 0005](adr/0005-sep12-kyc-privacy.md). In short: Nyx is not a KYC
+provider and stores no KYC field values. The proposed option is SEP-24
+hosted KYC on the anchor's own origin; government identifiers, identity
+documents, biometrics, and payout details are never-touch. No KYC value or
+SEP-12 payload enters localStorage, URLs, logs, exports, or support bundles;
+the SEP-10 JWT stays in memory only and is cleared on lock, logout, and tab
+close. The former `noopener` exception is unrelated and unchanged.
 
 ## Security status
 

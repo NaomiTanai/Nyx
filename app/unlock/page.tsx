@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "../../components/ui/Button";
 import { Card, CardTitle } from "../../components/ui/Card";
+import { PasswordInput } from "../../components/ui/PasswordInput";
 import { Input } from "../../components/ui/Input";
+import { useSensitiveField } from "../../components/useSensitiveField";
 import { useWallet } from "../../components/WalletProvider";
 import { INACTIVITY_TIMEOUT_MS } from "../../lib/wallet/session";
 import {
@@ -40,6 +42,11 @@ export default function UnlockPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const clearSensitive = useCallback(() => {
+    setPassword("");
+  }, []);
+  useSensitiveField(clearSensitive);
 
   // Read the stored wallet's identity (never its key material) on mount.
   useEffect(() => {
@@ -94,7 +101,7 @@ export default function UnlockPage() {
     return (
       <Card className="mx-auto max-w-md">
         <CardTitle>Wallet data unreadable</CardTitle>
-        <p className="text-sm text-ink">
+        <p className="text-sm text-ink dark:text-ink-dark">
           The stored wallet data is damaged and cannot be decrypted, and your password
           cannot repair it. If you have your secret key backed up (starts with S, 56
           characters), import it to restore the same account — this replaces the damaged
@@ -120,35 +127,34 @@ export default function UnlockPage() {
     <Card className="mx-auto max-w-md">
       <CardTitle>Unlock your wallet</CardTitle>
       {publicKey && (
-        <p className="text-sm text-dim">
+        <p className="text-sm text-dim dark:text-dim-dark">
           Stored account:{" "}
-          <span className="font-mono text-xs text-ink">
+          <span className="font-mono text-xs text-ink dark:text-ink-dark">
             {publicKey.slice(0, 8)}…{publicKey.slice(-8)}
           </span>
         </p>
       )}
       <div className="mt-4 flex flex-col gap-4">
-        <Input
+        <PasswordInput
           label="Password"
-          type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           autoComplete="current-password"
           autoFocus
         />
-        {error && <p className="text-sm text-danger">{error}</p>}
+        {error && <p className="text-sm text-danger dark:text-danger-dark">{error}</p>}
         <div>
           <Button onClick={() => void submit()} disabled={busy || password.length === 0}>
             {busy ? "Unlocking…" : "Unlock"}
           </Button>
         </div>
-        <p className="text-xs text-dim">
+        <p className="text-xs text-dim dark:text-dim-dark">
           The key stays in memory only while unlocked and locks itself after {minutes}{" "}
           minutes of inactivity or when this tab closes.
         </p>
         <div className="border-t border-blush-200 pt-4">
-          <p className="text-sm font-medium text-ink">Forgot your password?</p>
-          <p className="mt-1 text-sm text-dim">
+          <p className="text-sm font-medium text-ink dark:text-ink-dark">Forgot your password?</p>
+          <p className="mt-1 text-sm text-dim dark:text-dim-dark">
             There is no reset email or recovery link: Nyx has no account and never
             received your password. Your password only unlocks the encrypted copy stored
             in this browser. Your secret key backup (starts with S, 56 characters) is the

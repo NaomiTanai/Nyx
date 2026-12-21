@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { Badge } from "./ui/Badge";
+import { ExternalLink } from "./ui/ExternalLink";
 import { explorerTxUrl } from "../lib/stellar/config";
 import { formatAbsoluteHistoryTime } from "../lib/history/grouping";
 import { explainHistoryFailure } from "../lib/stellar/history-errors";
@@ -297,14 +298,12 @@ export function HistoryDetail({ entry, activeAccount, onAnnounce }: HistoryDetai
 
       {entry.hash && (
         <div className="mt-3 border-t border-blush-200 pt-2">
-          <a
+          <ExternalLink
             href={explorerTxUrl(entry.hash)}
-            target="_blank"
-            rel="noopener noreferrer"
             className="text-xs font-medium text-blush-700 underline underline-offset-2 hover:text-blush-600"
           >
             View transaction in explorer
-          </a>
+          </ExternalLink>
         </div>
       )}
     </div>

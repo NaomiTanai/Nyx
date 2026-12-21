@@ -119,7 +119,7 @@ test("import with a malformed secret key stores nothing", async ({ page, baseURL
   await page.getByLabel("Secret key", { exact: true }).fill("not-a-secret-key");
   await page.getByLabel("Password", { exact: true }).fill(TEST_PASSWORD);
   await page.getByLabel("Confirm password").fill(TEST_PASSWORD);
-  await page.getByRole("button", { name: "Create wallet" }).click();
+  await page.getByRole("button", { name: "Import wallet" }).click();
 
   await expect(page.getByText(/That is not a valid Stellar secret key/)).toBeVisible();
   await expect(page).toHaveURL(/\/create$/);

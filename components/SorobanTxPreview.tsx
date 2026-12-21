@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Asset } from "@stellar/stellar-sdk";
 
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
@@ -10,6 +9,7 @@ import { useWallet } from "./WalletProvider";
 import { stellarConfig } from "../lib/stellar/config";
 import { pollSorobanHealth, type RpcHealthStatus } from "../lib/stellar/health";
 import {
+  assetContractIds,
   inspectSorobanTransaction,
   type InspectedDelegate,
   type InspectedInvocation,
@@ -54,19 +54,7 @@ export function SorobanTxPreview({
   const effectiveSigner = signerAddress ?? publicKey ?? undefined;
   const effectiveAssetContracts = useMemo(() => {
     if (userAssetContractIds) return userAssetContractIds;
-    return balances.flatMap((b) => {
-      try {
-        const asset =
-          b.assetCode === "native"
-            ? Asset.native()
-            : b.assetIssuer
-              ? new Asset(b.assetCode, b.assetIssuer)
-              : null;
-        return asset ? [asset.contractId(stellarConfig.networkPassphrase)] : [];
-      } catch {
-        return [];
-      }
-    });
+    return assetContractIds(balances, stellarConfig.networkPassphrase);
   }, [userAssetContractIds, balances]);
   const [copied, setCopied] = useState(false);
 

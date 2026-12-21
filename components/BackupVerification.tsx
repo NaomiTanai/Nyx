@@ -9,7 +9,7 @@ import {
   MAX_BACKUP_VERIFICATION_ATTEMPTS,
   matchesCreatedSecret,
   secretMatchesPublicKey,
-} from "../lib/wallet/backup";
+} from "../lib/backup-verification";
 
 /**
  * Guided backup verification (issue #29).

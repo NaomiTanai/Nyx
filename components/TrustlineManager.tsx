@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { AssetDetail } from "./AssetDetail";
 import { Card, CardTitle } from "./ui/Card";
 import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
@@ -21,6 +22,7 @@ import {
   trustlineLimitReviewCopy,
 } from "../lib/stellar/trustline-limit";
 import { friendlyErrorMessage } from "../lib/errors";
+import type { Balance } from "../lib/stellar/account";
 import { stellarConfig } from "../lib/stellar/config";
 import { deriveAccountLifecycle, describeLifecycleError } from "../lib/stellar/lifecycle";
 import { ESTIMATED_BASE_RESERVE_STROOPS } from "../lib/stellar/reserves";
@@ -33,6 +35,8 @@ import { trackSubmittedTransaction } from "../lib/history/tx-status";
 import { TxStatusPanel } from "./TxStatusPanel";
 import { AssetSearch } from "./AssetSearch";
 import { TrustlineLimitsDashboard } from "./TrustlineLimitsDashboard";
+import { AddressFingerprint } from "./AddressFingerprint";
+import { PriceHistory } from "./PriceHistory";
 
 /**
  * Async issuer-metadata enrichment (issue #45). Rendering never waits on
@@ -161,6 +165,7 @@ export function TrustlineManager() {
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   // Merged-while-viewing detection for this view (see lifecycle.ts).
   const [wasFunded, setWasFunded] = useState(false);
+  const [selectedAsset, setSelectedAsset] = useState<Balance | null>(null);
 
   useEffect(() => {
     if (!notFunded && (account !== null || reserve !== null)) {
@@ -381,7 +386,13 @@ export function TrustlineManager() {
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-ink">{b.assetCode}</p>
-                    <p className="truncate font-mono text-xs text-dim">{b.assetIssuer}</p>
+                    {b.assetIssuer && (
+                      <AddressFingerprint
+                        address={b.assetIssuer}
+                        compact
+                        className="max-w-[13rem]"
+                      />
+                    )}
                     <AssetMetadataDetails
                       code={b.assetCode}
                       metadata={
@@ -395,6 +406,14 @@ export function TrustlineManager() {
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="text-sm text-ink">{b.total}</span>
+                    <Button
+                      variant="ghost"
+                      className="min-h-[var(--nyx-control-min-height)]"
+                      onClick={() => setSelectedAsset(b)}
+                      aria-label={`View ${b.assetCode} asset details`}
+                    >
+                      Details
+                    </Button>
                     {zero ? (
                       confirmRemove === b.assetIssuer ? (
                         <div className="flex items-center gap-2">
@@ -425,7 +444,7 @@ export function TrustlineManager() {
                       <span title={blocked?.reason}>
                         <Badge tone="neutral">
                           {Number(b.total) > 0
-                            ? `balance ${b.total} — clear to remove`
+                            ? `balance ${b.total} — clear it to remove`
                             : "open offers — cancel to remove"}
                         </Badge>
                       </span>
@@ -450,6 +469,14 @@ export function TrustlineManager() {
 
       {account && <TrustlineLimitsDashboard account={account} fetchedAt={fetchedAt} />}
 
+      {issued.length > 0 && (
+        <PriceHistory
+          assets={issued
+            .filter((b) => b.assetIssuer)
+            .map((b) => ({ assetCode: b.assetCode, assetIssuer: b.assetIssuer! }))}
+        />
+      )}
+
       <AssetSearch
         onSelect={(selectedCode, selectedIssuer) => {
           setCode(selectedCode);
@@ -462,6 +489,16 @@ export function TrustlineManager() {
         // most needs to re-check.
         trustedIssuers={issued.map((b) => b.assetIssuer).filter(Boolean) as string[]}
       />
+
+      {selectedAsset && selectedAsset.assetIssuer && (
+        <AssetDetail
+          assetCode={selectedAsset.assetCode}
+          assetIssuer={selectedAsset.assetIssuer}
+          balance={selectedAsset.total}
+          limit={selectedAsset.limit}
+          onClose={() => setSelectedAsset(null)}
+        />
+      )}
 
       <Card>
         <CardTitle>Add a trustline</CardTitle>
@@ -488,7 +525,7 @@ export function TrustlineManager() {
             onChange={(e) => setLimit(e.target.value)}
             error={fieldErrors.limit}
             disabled
-            hint="Disabled: custom limits are not wired yet (maintainer-gated, follow-up #204). This build always creates an unlimited trustline."
+            hint="Disabled: custom limits are not wired yet (maintainer-gated, follow-up issue 204). This build always creates an unlimited trustline."
           />
           <p className="text-xs text-dim">Review: {trustlineLimitReviewCopy(limit)}</p>
           {showPreflight && (

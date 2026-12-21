@@ -59,6 +59,18 @@ files with Prettier and run ESLint fixes.
    `complexity: high` (200 pts). See [docs/wave.md](docs/wave.md) for the
    apply → claim → PR → merge loop.
 
+Before you open the PR:
+
+- Add your change to the `[Unreleased]` section of
+  [CHANGELOG.md](CHANGELOG.md#changelog-process) (user-facing entry; do not
+  disclose unpatched security details).
+- Check which flows your change affects in the
+  [regression matrix](docs/testing-checklist.md#regression-matrix) and run
+  the matching manual steps from
+  [docs/testing-checklist.md](docs/testing-checklist.md).
+- Read the [release runbook](docs/release.md) if your change could affect a
+  release; build, deploy, and CSP changes are maintainer-only.
+
 ## Conventions
 
 - **Branches:** `main` is always working. Feature branches:
@@ -72,6 +84,11 @@ files with Prettier and run ESLint fixes.
   explain why in the description.
 - **Stellar logic** lives in `lib/stellar/` and stays UI-free and unit
   tested. Components only consume it.
+- **Module boundaries:** what may import what (UI-free `lib/`, no component
+  imports of keystore/session internals, tokens-only styling) is drawn and
+  listed in [docs/architecture.md](docs/architecture.md#module-boundaries).
+  `npm test` enforces it via `tests/module-boundaries.test.ts`; a violation
+  fails locally before review.
 - **Design tokens:** styling uses the blush tokens in
   `tailwind.config.ts` and shared `components/ui/` primitives — no
   hardcoded hex values or one-off colors.
@@ -109,6 +126,22 @@ to key, session, or signing code without maintainer review.
 in `lib/stellar/` need maintainer review and are not scoped as Wave issues.
 Tests for them are very welcome. `main` is protected: CI must pass and a
 maintainer must approve before merge.
+
+## Release and changelog discipline
+
+Every release follows [docs/release.md](docs/release.md): pre-release checks,
+testnet smoke flows, deploy-preview and production verification, rollback
+decision points, and post-release monitoring. Steps marked maintainer-only
+(deploy, build config, CSP, tags) are not done by contributors.
+
+The [regression matrix](docs/testing-checklist.md#regression-matrix) maps
+core flows across browsers/viewports and wallet states with automated/manual
+coverage and known gaps. Update it when you add coverage or find a gap.
+
+CHANGELOG entries follow the process at the bottom of
+[CHANGELOG.md](CHANGELOG.md#changelog-process): Unreleased discipline,
+user-facing wording, security disclosure aligned with [SECURITY.md](SECURITY.md),
+and pre-mainnet `0.x` versioning.
 
 ## Pull requests
 

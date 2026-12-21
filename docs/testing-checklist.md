@@ -1,11 +1,189 @@
-# Manual testing checklist (testnet)
+# Manual testing checklist and regression matrix (testnet)
+
+For reproducible account states and explorer checks, see the
+[testnet QA data cookbook](qa-cookbook.md). Recipe links are included below;
+cases requiring controlled fixtures are called out in the cookbook.
 
 A walkthrough to run against Stellar testnet before each release. You need a
 browser with the Nyx dev server running (`npm run dev`) — no extensions.
 Nyx is self-custody: it creates its own keys, encrypts them with a password
 you choose, and signs locally.
 
+## 0. Onboarding checklist (fresh account)
+
+Automated step-logic coverage is in `tests/onboarding-checklist.test.ts`
+(`deriveOnboardingSteps` and `allStepsDone` — 27 cases covering all
+step-status combinations, error/unknown paths, and auto-hide logic). The
+manual pass below checks the rendered component and localStorage behaviour,
+which the pure-logic tests do not cover.
+
+- [ ] **Fresh wallet, unfunded:** create a wallet (step 1 below), land on
+      the dashboard. The "Get started with Nyx" card appears above the
+      balance card. Step 1 ("Fund your account") shows the pending icon and
+      the "Fund with Friendbot (testnet)" link. Steps 2 and 3 also show
+      pending icons.
+- [ ] **Fund via Friendbot:** click the Friendbot link. After the page
+      refreshes, step 1 ticks off (strikethrough label, success icon) and
+      the Friendbot link disappears from that step. Steps 2 and 3 remain
+      pending.
+- [ ] **Account-data loading state:** hard-reload while the account data is
+      loading — all three step icons show "…" (unknown) and no action links
+      appear, so a slow load never reads as "done".
+- [ ] **Add a trustline:** navigate to Trustlines and add any test asset.
+      Return to the dashboard. Step 2 ticks off. Step 3 remains pending.
+      The reserve note ("Stellar locks 0.5 XLM per trustline") is gone once
+      step 2 is done.
+- [ ] **Send or receive a payment:** complete one payment (send or receive).
+      Return to the dashboard. Step 3 ticks off. With all three done, the
+      checklist disappears entirely (auto-hidden).
+- [ ] **History fetch failure:** block the Horizon host in DevTools →
+      Network while on the dashboard. Step 3 shows "…" (unknown), not
+      "pending" or "done" — a failed fetch never reads as a completed step.
+      Unblock and refresh; step 3 resolves correctly.
+- [ ] **Dismiss before completion:** with at least one step still pending,
+      click **Dismiss**. The checklist disappears. A "Show setup guide ↓"
+      link takes its place. Click it — the checklist reappears.
+- [ ] **Persist across reload:** dismiss the checklist, then reload the
+      page. The dismissed state survives — the checklist stays hidden and
+      "Show setup guide ↓" is visible. Check DevTools → Application →
+      localStorage: `nyx.onboarding.v1.dismissed` = `"true"`. Delete the
+      key and reload — the checklist reappears.
+- [ ] **Corrupted stored state:** set `nyx.onboarding.v1.dismissed` to any
+      non-`"true"` string in localStorage, then reload — the checklist is
+      shown (safe default).
+- [ ] **Locked wallet:** lock the wallet (or reload, which locks the
+      session). The checklist does not appear while the wallet is locked.
+      Unlock → checklist reappears if not all steps done.
+- [ ] **Keyboard / screen-reader:** tab through the checklist — Dismiss
+      button, step action links, and Show setup guide are all reachable and
+      have visible focus rings. Each action link announces its destination
+      clearly (no "click here" text). The step list has `role="list"` and
+      `aria-label="Onboarding steps"`.
+- [ ] **Account re-merge/unfund edge case:** if an account is merged or
+      otherwise drops below the minimum reserve after completing steps, the
+      checklist re-appears on next dashboard load with the funded step back
+      to pending.
+      The release procedure that uses this checklist is
+      [docs/release.md](release.md). Run the manual steps below and record results
+      in the release PR. Automated coverage is listed in `tests/` and `e2e/` (see
+      [docs/e2e-playwright.md](e2e-playwright.md)).
+
+## Regression matrix
+
+This matrix maps core flows across browsers/devices/viewports and wallet
+states. Keep it small and honest: a cell is `A` (automated), `M` (manual
+testnet only), or `G` (known gap — no coverage). A cell marked `A` still needs
+a manual spot-check when the release touches that area.
+
+Legend:
+
+- **A (automated):** covered by Vitest unit/component tests and/or the
+  Chromium Playwright suite (`e2e/`, 1280×800).
+- **M (manual):** run the matching numbered section below on testnet.
+- **G (known gap):** not covered yet; listed under "Known gaps".
+
+Wallet states:
+
+- **New** — no wallet stored (redirects to `/create`).
+- **Unfunded** — wallet created, account does not exist on-chain yet.
+- **Funded** — wallet unlocked, account has testnet XLM/trustlines.
+- **Locked** — wallet stored, session locked (redirects to `/unlock`).
+
+Viewport/browser targets (kept to four so the matrix stays maintainable):
+
+1. **Desktop Chromium** — 1280×800, current stable (automated suite target).
+2. **Desktop Firefox** — 1280×800, current stable (manual).
+3. **Mobile Chromium** — 390×844, current stable (manual).
+4. **Mobile WebKit (iOS Safari equivalent)** — 390×844, current stable
+   (manual; use desktop WebKit/Playwright or a real iOS device).
+
+### Desktop Chromium — 1280×800
+
+| Flow (checklist section)                                | New | Unfunded | Funded | Locked |
+| ------------------------------------------------------- | --- | -------- | ------ | ------ |
+| Create / import wallet (§1, §8)                         | A   | A        | A      | M      |
+| Lock / unlock / auto-lock (§2)                          | A   | A        | A      | A      |
+| Balance dashboard / Friendbot funding (§1)              | A   | A        | A      | M      |
+| Send XLM + negative validation (§3, §4)                 | A   | A        | A      | M      |
+| Receive address + QR + copy (§6)                        | M   | A        | A      | M      |
+| Trustlines add / send / remove (§5)                     | M   | A        | A      | M      |
+| History + pagination (§7)                               | A   | A        | A      | M      |
+| Log out + backup round-trip (§8)                        | A   | A        | A      | M      |
+| Status page + build info (§11)                          | M   | M        | M      | M      |
+| Environment guard / network config (§9, §10)            | G   | G        | G      | G      |
+| Asset search / StreamPay / anchors/federation (§13–§17) | M   | M        | M      | M      |
+
+### Desktop Firefox — 1280×800
+
+| Flow (checklist section)                                | New | Unfunded | Funded | Locked |
+| ------------------------------------------------------- | --- | -------- | ------ | ------ |
+| Create / import wallet (§1, §8)                         | M   | M        | M      | M      |
+| Lock / unlock / auto-lock (§2)                          | M   | M        | M      | M      |
+| Balance dashboard / Friendbot funding (§1)              | M   | M        | M      | M      |
+| Send XLM + negative validation (§3, §4)                 | M   | M        | M      | M      |
+| Receive address + QR + copy (§6)                        | M   | M        | M      | M      |
+| Trustlines add / send / remove (§5)                     | M   | M        | M      | M      |
+| History + pagination (§7)                               | M   | M        | M      | M      |
+| Log out + backup round-trip (§8)                        | M   | M        | M      | M      |
+| Status page + build info (§11)                          | M   | M        | M      | M      |
+| Environment guard / network config (§9, §10)            | G   | G        | G      | G      |
+| Asset search / StreamPay / anchors/federation (§13–§17) | M   | M        | M      | M      |
+
+### Mobile Chromium — 390×844
+
+| Flow (checklist section)                                | New | Unfunded | Funded | Locked |
+| ------------------------------------------------------- | --- | -------- | ------ | ------ |
+| Create / import wallet (§1, §8)                         | M   | M        | M      | M      |
+| Lock / unlock / auto-lock (§2)                          | M   | M        | M      | M      |
+| Balance dashboard / Friendbot funding (§1)              | M   | M        | M      | M      |
+| Send XLM + negative validation (§3, §4)                 | M   | M        | M      | M      |
+| Receive address + QR + copy (§6)                        | M   | M        | M      | M      |
+| Trustlines add / send / remove (§5)                     | M   | M        | M      | M      |
+| History + pagination (§7)                               | M   | M        | M      | M      |
+| Log out + backup round-trip (§8)                        | M   | M        | M      | M      |
+| Status page + build info (§11)                          | M   | M        | M      | M      |
+| Environment guard / network config (§9, §10)            | G   | G        | G      | G      |
+| Asset search / StreamPay / anchors/federation (§13–§17) | M   | M        | M      | M      |
+
+### Mobile WebKit — 390×844
+
+| Flow (checklist section)                                | New | Unfunded | Funded | Locked |
+| ------------------------------------------------------- | --- | -------- | ------ | ------ |
+| Create / import wallet (§1, §8)                         | M   | M        | M      | M      |
+| Lock / unlock / auto-lock (§2)                          | M   | M        | M      | M      |
+| Balance dashboard / Friendbot funding (§1)              | M   | M        | M      | M      |
+| Send XLM + negative validation (§3, §4)                 | M   | M        | M      | M      |
+| Receive address + QR + copy (§6)                        | M   | M        | M      | M      |
+| Trustlines add / send / remove (§5)                     | M   | M        | M      | M      |
+| History + pagination (§7)                               | M   | M        | M      | M      |
+| Log out + backup round-trip (§8)                        | M   | M        | M      | M      |
+| Status page + build info (§11)                          | M   | M        | M      | M      |
+| Environment guard / network config (§9, §10)            | G   | G        | G      | G      |
+| Asset search / StreamPay / anchors/federation (§13–§17) | M   | M        | M      | M      |
+
+### Known gaps and links to coverage work
+
+- **Cross-browser automation:** the Playwright suite is Chromium-only at a
+  fixed 1280×800 viewport (`playwright.config.ts`; see
+  `docs/e2e-playwright.md`). Firefox, mobile Chromium, and mobile WebKit are
+  manual. Adding browser projects is a maintainer decision (CI/deploy config).
+- **Component tests:** only `tests/logout-confirm.test.tsx` renders a
+  component (jsdom). Most UI behaviour is verified through Playwright; deeper
+  component coverage is tracked in the contributor backlog.
+- **Coverage reporting:** Vitest coverage is configured in `vitest.config.ts`
+  but not gated in CI. Enforcing a threshold is a CI/maintainer change.
+- **Environment guard / mainnet switch (§9, §10):** `lib/env.ts` unit tests
+  cover validation, but the built app's failure message and mainnet config
+  switch are manual and not automated end to end.
+- **Testnet resets:** a Stellar testnet reset deletes balances/accounts and
+  trustlines. Re-fund throwaway accounts with Friendbot and re-add test
+  trustlines before running manual sections; record the reset in the release
+  PR.
+
 ## 1. Create a wallet and fund it
+
+Data: [unfunded account](qa-cookbook.md#recipe-1-unfunded-account) and
+[Friendbot-funded account](qa-cookbook.md#recipe-2-friendbot-funded-account).
 
 - [ ] Open the dashboard with no wallet stored → you are redirected to
       **/create**.
@@ -14,7 +192,9 @@ you choose, and signs locally.
 - [ ] The **Continue** button stays disabled until "I've saved my secret
       key" is ticked. Save the key somewhere safe for step 9.
 - [ ] Choose a password: short (<12 char) input is rejected; the strength
-      meter responds; mismatched confirmation blocks the button.
+      meter responds with a label and actionable suggestions (e.g. `"Password123!"`
+      is rated Weak, while a long passphrase is rated Strong); mismatched
+      confirmation blocks the button.
 - [ ] **Create wallet** shows "Encrypting your wallet…" for a second or
       two, then lands on the dashboard with the address in the header.
 - [ ] The dashboard shows the unfunded empty state with a
@@ -36,12 +216,19 @@ you choose, and signs locally.
       stored account's short address.
 - [ ] Wrong password → generic "Could not unlock this wallet with that
       password." message; no detail about why.
+- [ ] Password fields on `/create` and `/unlock`: **Show/Hide** toggle
+      reveals and masks input without submitting; keyboard focus moving between
+      the password field and toggle keeps it revealed, but leaving the whole
+      component hides it. The field auto-hides after the timeout, disables
+      mobile autocapitalization/autocorrect/spellcheck, and announces Caps Lock.
 - [ ] Correct password → back on the dashboard, balances reload.
 - [ ] Reload the page (F5) → routed to /unlock again (the key is
       memory-only).
 - [ ] Leave the tab idle for 5+ minutes → auto-lock routes to /unlock.
 
 ## 3. Send XLM between two accounts
+
+Data: [funded accounts and multi-page payments](qa-cookbook.md#recipe-6-multi-page-payment-history).
 
 - [ ] Open a second browser profile (or log out and import a second key —
       see step 9) and fund it too.
@@ -67,7 +254,43 @@ you choose, and signs locally.
       to /unlock; after unlocking, nothing was signed and the form is
       intact.
 
+## 4a. Destination paste guard
+
+Automated unit coverage is in `tests/validation.test.ts`
+(`classifyDestinationInput` describe block). The manual pass below checks
+the rendered form, which the unit suite does not cover.
+
+- [ ] Paste a valid G… address with **surrounding whitespace or a trailing
+      newline** (copy from a chat app that wraps): the address lands
+      trimmed, no warning appears, the field works normally.
+- [ ] Paste a **secret key** (S… 56 chars — use the throwaway key created
+      in step 1): the field clears immediately, the secret **does not
+      appear anywhere in the page** (input, label, hint, error, console),
+      and a warning reads _"That looks like a secret key — never share it.
+      If you pasted it anywhere public, move your funds to a new wallet
+      immediately."_ The form cannot be submitted while the field is empty.
+- [ ] Paste a secret key with **surrounding whitespace**: same as above —
+      field clears, warning shows, nothing echoed.
+- [ ] Paste a **corrupted-checksum S… 56-char string** (flip the last
+      character of a real secret): still detected as secret-shaped, field
+      clears, same warning.
+- [ ] Paste a **muxed M… address** (obtain one from a Stellar SDK call in
+      the browser console): field clears, warning says "Muxed (M…)
+      addresses are not supported as destinations."
+- [ ] Paste an address split **across two lines** (insert a newline in the
+      middle): field clears, warning says "contains spaces or line
+      breaks."
+- [ ] **Type** a valid address character-by-character (or use browser
+      autofill): no warnings appear, submission proceeds normally.
+- [ ] Check DevTools → Application → React component state (or React
+      DevTools): no S… value should ever appear in `destination` state,
+      even for a fraction of a second during a secret paste.
+
 ## 5. Add a trustline and a custom asset
+
+Data: [custom-asset trustline](qa-cookbook.md#recipe-3-custom-asset-trustline-with-a-balance),
+[trustline-blocked payment](qa-cookbook.md#recipe-4-trustline-blocked-payment),
+and [failed payment](qa-cookbook.md#recipe-5-failed-payment).
 
 - [ ] Trustlines page → add a code like `TEST` with an issuer you control
       (create a throwaway asset account with Nyx in another profile +
@@ -91,6 +314,8 @@ you choose, and signs locally.
       received row in green.
 
 ## 7. History and pagination
+
+Data: [multi-page payment history](qa-cookbook.md#recipe-6-multi-page-payment-history).
 
 - [ ] With >20 payments, **Load more** appends older rows without
       duplicates and eventually stops.
@@ -133,6 +358,9 @@ you choose, and signs locally.
       DevTools → Network → document response headers: the
       `Content-Security-Policy` header is present and the app works with it
       (no console CSP violations on any page).
+- [ ] Also confirm `Strict-Transport-Security`, `X-Content-Type-Options`,
+      `Referrer-Policy`, `Permissions-Policy`, and `Cross-Origin-Opener-Policy`
+      on the published deploy document.
 
 ## 12. Property / fuzz validation suite (automated)
 
@@ -169,6 +397,21 @@ Invariants under test:
 Known gap pinned by the suite: `isValidAmount` has no upper bound, so
 amounts above int64-max stroops pass validation and only fail inside the
 SDK operation builder. Proposed for maintainer review.
+
+## 13. Sensitive-field clearing
+
+- [ ] On **/unlock**, enter a password and switch to another tab; returning
+      shows an empty password field. Repeat with a page hide/navigation.
+- [ ] On **/create** import flow, enter a secret key and password, then hide
+      the tab; both sensitive inputs are cleared when the page is restored.
+- [ ] On the new-wallet backup step, hide the tab; the one-time secret key
+      is removed and the page returns to the wallet setup choice screen
+      (never a blank backup step). A new key must be generated to continue.
+- [ ] Initial wallet-status hydration from `checking` to `locked` does
+      not clear browser/password-manager autofill. A later real transition
+      from `unlocked` to `locked`, or wallet logout, clears sensitive state.
+- [ ] Clearing sensitive values does not submit a form or erase unrelated
+      UI state.
 
 ## 13. StreamPay companion (read-only stream viewer)
 
@@ -346,6 +589,8 @@ the orderbook mid-price; the UI displays Horizon's amounts verbatim.
 
 ## 20. Balance breakdown (issue #52)
 
+Data: [reserve figures and trustline reserve](qa-cookbook.md#reserve-figures-used-below).
+
 Automated: `tests/reserves.test.ts` (subentry mixes, liabilities,
 exactly-at-minimum, sponsorship, base-reserve change, clamping).
 
@@ -506,6 +751,16 @@ below is the live testnet check those fixtures cannot do.
 - [ ] Lock the wallet with Large text set: unlock screen uses the large
       text and shows no wallet content beyond the stored account hint.
 
+## 26. Saved memo templates (issue #108)
+
+- [ ] Save a named memo and verify it appears in the local-only template picker.
+- [ ] Apply a template and verify the memo remains editable and is revalidated at review.
+- [ ] Confirm 28 UTF-8 bytes are accepted and 29 bytes are rejected, including multibyte characters and emoji.
+- [ ] Confirm empty memos, duplicate names and system-like names are rejected.
+- [ ] Confirm corrupted storage and old over-limit templates are ignored safely.
+- [ ] Confirm storage quota failures show a user-visible error.
+- [ ] Delete a saved template and verify it is removed from local storage.
+
 ## 26. Dashboard accessibility audit (WCAG 2.2 AA, issue #75 / backlog #14)
 
 Scope: dashboard screen (`app/page.tsx`, `app/layout.tsx`, `app/globals.css`,
@@ -571,7 +826,143 @@ separate follow-up audit.
 - [ ] Resize to 320px / 200% zoom → no horizontal overflow, controls remain
       reachable and ≥44px tall.
 
-## 27. Soroban transaction inspector (issue #69)
+## 27. Accessibility: reduced motion, forced colors, focus (issue #143)
+
+Automated coverage: `tests/anchor-ledger.test.ts` and
+`tests/soroban-events.test.ts` cover the new data logic, not the CSS. The
+checks below are the visual/manual pass every future UI PR must run.
+Emulate both media features in DevTools → Rendering before starting.
+
+- [ ] **Reduced motion** (`prefers-reduced-motion: reduce`): no transition or
+      animation runs. Loading and status changes stay visible as text (for
+      example "Encrypting your wallet…", "Reading events…", "Checking
+      metadata…"); nothing important is conveyed by motion alone.
+- [ ] **Forced colors** (`forced-colors: active`): buttons keep a visible
+      border in system colours and primary/secondary/danger/ghost styles stay
+      distinguishable; disabled controls read as disabled text.
+- [ ] Forced colors: inputs keep an edge; an invalid input uses a thicker
+      dashed edge and its `role="alert"` text; disabled inputs read grey.
+- [ ] Forced colors: badge tones stay distinguishable by border style
+      (double = success, dashed = danger, dotted = neutral), never by
+      background colour alone.
+- [ ] Forced colors: cards keep an edge without their shadow; the current
+      navigation tab (`aria-current="page"`) shows an outline and underline.
+- [ ] **Keyboard focus**: Tab through every page. Every button, link, input,
+      select, textarea, and dialog control shows the standard
+      `--nyx-focus-ring` outline with the light halo. A mouse click on the
+      same controls does **not** show the ring.
+- [ ] Focus ring is visible on `blush-500` primary buttons (the halo keeps it
+      off the button fill) and on links inside blush-100 surfaces.
+- [ ] **320px width / 200% zoom**: scoped primitives (Button, Input, Card,
+      Badge, Dialog and the two new panels) cause no horizontal page scroll
+      and no clipped text; long contract ids, hashes, and base64 values wrap.
+- [ ] Dialog: Esc, backdrop, and focus cycling still work with reduced motion
+      and forced colors on.
+
+## 26. Scan-to-pay QR camera input (mobile)
+
+Automated coverage is `tests/scan-payload.test.ts` (strict payload parser),
+`tests/qr-scanner.test.ts` (mocked `BarcodeDetector` / `getUserMedia` stream
+lifecycle), and `e2e/send.spec.ts` (rendered Send form + scanner modal). Run
+the manual pass below on a mobile browser (HTTPS or `localhost`):
+
+- [ ] At 320px mobile width on `/send`: the **Scan QR** button is clearly
+      labelled, wraps cleanly without horizontal overflow, and does not
+      request camera permission until tapped.
+- [ ] Supported browser (e.g. Android Chrome): tap **Scan QR**, grant camera
+      permission, and scan the QR on `/receive` → scanner closes, camera
+      indicator turns off immediately, the destination field is pre-filled
+      with the `G…` address (still editable), and the form does **not**
+      auto-submit or skip **Review payment**.
+- [ ] Scan a secret key (`S…`), URL (`https://…`), or `web+stellar:` QR →
+      plain explanation shown, destination stays untouched, and the scanned
+      payload is never echoed back in full.
+- [ ] Deny camera permission (or test while camera is busy in another app) →
+      clear error message shown, and pasting into **Destination address**
+      continues to work normally.
+- [ ] Unsupported browser (e.g. desktop Firefox / iOS Safari without
+      `BarcodeDetector`) → no dead **Scan QR** button; honest message tells
+      the user to paste the address instead.
+- [ ] Standalone PWA mode (installed to home screen): camera opens inline
+      (`playsInline`) and stops cleanly on close/success.
+
+## 26. Anchor receipt (issue #127)
+
+- [ ] Generate a receipt from a local anchor record and confirm that it contains the anchor, transaction ID, direction, asset, amount, status history, network, and available transaction hash.
+- [ ] Confirm account addresses are truncated and memo contents never appear in text or JSON output.
+- [ ] Confirm secret-key-shaped and JWT-shaped values cause receipt generation to be rejected.
+- [ ] Confirm a missing transaction hash does not produce an explorer link.
+- [ ] Confirm testnet receipts clearly state they have no monetary value.
+- [ ] Confirm clipboard failure presents selectable text for manual copying.
+
+## 26. Price history (issue #117)
+
+- [ ] Load a trusted asset's Horizon trade aggregations for hourly and
+      daily resolutions; the most recent buckets show, not the oldest.
+- [ ] Confirm the chart and OHLC table use the same buckets and values.
+- [ ] Confirm missing buckets show "No trades" and chart gaps, never
+      interpolated prices, and a long no-trade gap does not freeze the tab.
+- [ ] Confirm decimal values retain up to seven places without
+      floating-point rounding.
+- [ ] On testnet, confirm the testnet market-data disclaimer remains
+      visible while loading and after data loads; on mainnet it does not
+      claim the prices are testnet prices.
+- [ ] Change asset and resolution and verify the previous request is
+      cancelled, new data is fetched, and previous data is marked stale
+      while loading and after a fetch error.
+
+## 26. Payment receipt (issue #112)
+
+- [ ] Complete a testnet payment and verify the receipt matches the confirmed review values: destination, asset and issuer, amount, memo (when present), fee, network, hash, timestamp, and explorer link.
+- [ ] For XLM, the receipt and copied summary both say `XLM`, not `native`.
+- [ ] With no memo, neither the receipt card nor copied summary contains a Memo row.
+- [ ] With a custom asset and a memo, the copied summary includes the same asset issuer and memo as the card.
+- [ ] If clipboard access is unavailable, the page displays selectable receipt text with instructions to copy it manually.
+- [ ] Long issuer and memo values wrap without causing horizontal overflow on a narrow viewport.
+- [ ] Use **Send another** and verify the previous receipt is cleared.
+
+## 18. Live incoming-payment watcher (issue #42)
+
+Automated coverage is `tests/watcher.test.ts` (fake transport: dedupe,
+backoff schedule/jitter, cursor resume, reconcile, cursor-expired fallback,
+catch-up cap, pause/resume, teardown, singleton registry, Horizon transport
+normalization). Run the manual steps below on testnet with two funded
+throwaway accounts (account A in Nyx, account B as sender).
+
+- [ ] Unlock account A on the dashboard. The header shows **Live** (green
+      token badge) beside the network badge.
+- [ ] From account B, send XLM to account A while watching. Within a few
+      seconds the balance updates and the incoming row appears at the top of
+      Activity with no page reload — exactly once.
+- [ ] Send a rapid burst of payments from B (e.g. 5–10 in a row). Every
+      payment appears once in Activity, the balance matches Horizon, and no
+      duplicate rows appear.
+- [ ] With DevTools → Network set to offline mid-watch, the header shows
+      **Reconnecting** or **Offline** (design tokens, not color alone — text
+      is present). Restore the network: it returns to **Live** and catches
+      up with no missed or duplicated payments.
+- [ ] Lock the wallet. No header watcher requests continue in DevTools
+      (document/operation polls stop), and after unlocking no stale account
+      data from the locked period is shown.
+- [ ] Hide the tab (switch away) for a minute, then return. No polls run
+      while hidden; on return the badge catches up and missed payments heal.
+- [ ] Simulate a long sleep beyond the catch-up cap (or wait for more than
+      50 operations while away): the balance shows the latest authoritative
+      state and the balance area shows **"Showing latest — more than 50
+      updates happened while away."** with no partial replay.
+- [ ] Force an invalid cursor in localStorage
+      (`nyx.watcher.cursor.v1:testnet:<G…>` → `not-a-cursor`) and reload: if
+      Horizon rejects the cursor with HTTP 400/410, the watcher falls back
+      visibly ("update cursor expired") and reconciles to the authoritative
+      balance.
+- [ ] Confirm a trustline change from another account/profile triggers a
+      balance refresh (not only payments), and account merge is ignored by
+      the UI without crashing.
+- [ ] Navigate between Dashboard, Send, Receive, Trustlines, and back:
+      DevTools shows only one watcher operation-poll loop per account+network
+      (no multiplied subscriptions).
+
+## 28. Soroban transaction inspector (issue #69)
 
 Automated coverage is `tests/soroban-inspect.test.ts` (fixture XDRs:
 decoding, every risk rule triggering and non-triggering, fee-bump,
@@ -603,7 +994,7 @@ sent). Manual pass:
 - [ ] Auth entry with delegate signers: delegates (including nested) are
       listed by address with a danger warning.
 
-## 28. Submitted-transaction status tracking (issue #74)
+## 29. Submitted-transaction status tracking (issue #74)
 
 Automated coverage is `tests/tx-status.test.ts` (mocked Horizon sequences:
 404→confirmed, failed result codes, timeout/unknown, prune/cap, lock
@@ -626,7 +1017,7 @@ stop, history reconciliation). Manual pass on testnet:
 - [ ] Nothing ever auto-resubmits: a failed/unknown transaction requires a
       fresh, user-confirmed send.
 
-## 29. Guided backup verification (issue #29)
+## 30. Guided backup verification (issue #29)
 
 Automated coverage is `tests/backup-verification.test.ts` (flag storage,
 create/later checks, component rendering asserting no secret in DOM).
@@ -650,10 +1041,10 @@ Manual pass:
       surface was introduced (later-verify derives the public key from the
       re-entered secret in memory only).
 
-## 30. Lock-state invariant matrix (issue #21)
+## 31. Lock-state invariant matrix (issue #21)
 
 Automated coverage is `tests/lock-invariants.test.ts` over the pure
-decision table in `lib/wallet/gate.ts` (mocked fetch counters, no real
+decision table in `lib/route-gate.ts` (mocked fetch counters, no real
 timers/network; failure messages name route + invariant),
 `tests/wallet-provider.test.ts` rendering the real `WalletProvider` +
 `WalletGate` with mocked session/Horizon (nothing sensitive before
@@ -666,20 +1057,21 @@ verified to catch a deliberately broken gate (locked renders protected
 routes) in a scratch check: 17 tests failed, then passed again after
 reverting. New routes must extend this table and `ROUTE_MATRIX`.
 
-| Route         | Access    | Locked-state expectation                                                                                                            |
-| ------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `/`           | protected | Renders nothing (no balances/history/address/skeletons), redirects to `/unlock` (`/create` if no wallet); no Horizon account fetch. |
-| `/send`       | protected | Renders nothing (no form/balances/address), redirects as above; no fetch.                                                           |
-| `/receive`    | protected | Renders nothing (no address/QR), redirects as above; no fetch.                                                                      |
-| `/streams`    | protected | Renders nothing, redirects as above; no Horizon/RPC account fetch.                                                                  |
-| `/trustlines` | protected | Renders nothing (no trustline balances), redirects as above; no fetch.                                                              |
-| `/contracts`  | protected | Renders nothing, redirects as above; no simulation/RPC fetch while locked.                                                          |
-| `/anchors`    | protected | Renders nothing, redirects as above; no anchor/Horizon fetch while locked.                                                          |
-| `/market`     | protected | Renders nothing, redirects as above; no Horizon fetch while locked.                                                                 |
-| `/swap`       | protected | Renders nothing, redirects as above; no Horizon fetch while locked.                                                                 |
-| `/status`     | protected | Renders nothing, redirects as above; backup verification needs an unlocked session.                                                 |
-| `/create`     | public    | Setup flow only; no existing balances/history; wallet replacement warned explicitly.                                                |
-| `/unlock`     | public    | Unlock form with short stored address only; no balances/history/fetch before unlock.                                                |
+| Route              | Access    | Locked-state expectation                                                                                                            |
+| ------------------ | --------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `/`                | protected | Renders nothing (no balances/history/address/skeletons), redirects to `/unlock` (`/create` if no wallet); no Horizon account fetch. |
+| `/send`            | protected | Renders nothing (no form/balances/address), redirects as above; no fetch.                                                           |
+| `/receive`         | protected | Renders nothing (no address/QR), redirects as above; no fetch.                                                                      |
+| `/streams`         | protected | Renders nothing, redirects as above; no Horizon/RPC account fetch.                                                                  |
+| `/trustlines`      | protected | Renders nothing (no trustline balances), redirects as above; no fetch.                                                              |
+| `/contracts`       | protected | Renders nothing, redirects as above; no simulation/RPC fetch while locked.                                                          |
+| `/anchors`         | protected | Renders nothing, redirects as above; no anchor/Horizon fetch while locked.                                                          |
+| `/market`          | protected | Renders nothing, redirects as above; no Horizon fetch while locked.                                                                 |
+| `/swap`            | protected | Renders nothing, redirects as above; no Horizon fetch while locked.                                                                 |
+| `/receive-request` | protected | Renders nothing, redirects as above; no Horizon fetch while locked.                                                                 |
+| `/status`          | protected | Renders nothing, redirects as above; backup verification needs an unlocked session.                                                 |
+| `/create`          | public    | Setup flow only; no existing balances/history; wallet replacement warned explicitly.                                                |
+| `/unlock`          | public    | Unlock form with short stored address only; no balances/history/fetch before unlock.                                                |
 
 Manual spot-checks: direct URL while locked, lock while on page,
 unlock-then-lock in another tab, back/forward and bfcache restore after

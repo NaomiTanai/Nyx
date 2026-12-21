@@ -27,7 +27,9 @@ test("unfunded account shows the empty state and Friendbot link", async ({
   await expect(page.getByText(/Friendbot is testnet-only play money/)).toBeVisible();
 
   await expect(page.getByRole("heading", { name: "Activity" })).toBeVisible();
-  await expect(page.getByText("No transactions yet on this account.")).toBeVisible();
+  await expect(
+    page.getByText(/no Horizon history to show for an account that does not exist/)
+  ).toBeVisible();
 });
 
 test("funded account shows spendable XLM, reserves, and issued assets", async ({
@@ -50,7 +52,9 @@ test("funded account shows spendable XLM, reserves, and issued assets", async ({
   await expect(page.getByText(/25\.5.*TEST available/)).toBeVisible();
   await expect(page.getByText(`${TEST_ISSUER.slice(0, 8)}…`)).toBeVisible();
 
-  await expect(page.getByRole("button", { name: "Refresh" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Refresh balances and activity" })
+  ).toBeVisible();
   expect(horizon.unexpectedHorizon).toEqual([]);
 });
 

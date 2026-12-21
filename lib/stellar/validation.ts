@@ -6,6 +6,88 @@ import { StrKey } from "@stellar/stellar-sdk";
  * validation must never live only in components.
  */
 
+// ---------------------------------------------------------------------------
+// Destination paste guard
+// ---------------------------------------------------------------------------
+
+/**
+ * The result of `classifyDestinationInput`. On "ok" the caller gets a
+ * normalised address (outer whitespace trimmed); on any problem variant it
+ * gets a typed reason but never the raw input echoed back — the secret-key
+ * variant in particular carries no value so callers cannot accidentally
+ * surface it.
+ */
+export type DestinationClassification =
+  | { kind: "ok"; address: string }
+  | { kind: "secret-key" }
+  | { kind: "muxed" }
+  | { kind: "internal-whitespace" }
+  | { kind: "invalid" };
+
+/**
+ * Classify a destination field value before it reaches validation or review.
+ *
+ * Rules applied in order:
+ *  1. Trim outer whitespace and newlines (common from chat-app paste).
+ *  2. Reject if any whitespace or control characters remain after trimming
+ *     (a split-line paste: the original address is unrecoverable, so we do
+ *     not guess at which part is correct).
+ *  3. Reject with `"secret-key"` if the trimmed string looks like a Stellar
+ *     secret seed (S…, 56 chars, valid StrKey checksum, or close enough to
+ *     be unambiguously a secret-shaped paste).
+ *  4. Reject with `"muxed"` if the trimmed string is a valid M… muxed address
+ *     (Nyx does not support muxed destinations; callers surface a specific
+ *     "unsupported" message rather than a generic invalid-address error).
+ *  5. Reject with `"invalid"` for any other string that does not pass
+ *     `isValidAddress` (wrong prefix/length/checksum).
+ *  6. Return `{ kind: "ok", address }` with the trimmed, normalised address.
+ *
+ * The `"secret-key"` path deliberately returns no value — callers must not
+ * echo, log, store, or transmit the input.
+ *
+ * Fed addresses (`name*domain`) are not classified here: `isFederatedAddress`
+ * in federation.ts handles them before `classifyDestinationInput` is reached.
+ */
+export function classifyDestinationInput(raw: string): DestinationClassification {
+  const trimmed = raw.trim();
+
+  // Internal whitespace / control characters: address split across lines by
+  // a chat app. We cannot recover the original address, so reject cleanly.
+
+  if (/[\s\u0000-\u001f\u007f]/.test(trimmed)) {
+    return { kind: "internal-whitespace" };
+  }
+
+  // Secret-key detection runs before the federation bypass so that a secret
+  // pasted as `<secret>*anything` cannot slip through.
+  //
+  // A Stellar secret seed strkey:
+  //   • starts with 'S' (or 's' — base32 is case-insensitive on decode)
+  //   • is exactly 56 characters
+  //   • has a valid CRC16 checksum
+  //
+  // We flag on structural shape: the first 56 chars start with S/s, without
+  // requiring a valid checksum, so corrupted secrets and secrets with extra
+  // trailing content (e.g. `<secret>*domain`) are still caught.
+  const first56 = trimmed.slice(0, 56);
+  if (first56.length === 56 && first56[0].toUpperCase() === "S") {
+    return { kind: "secret-key" };
+  }
+
+  // Muxed address (M…). Nyx does not support muxed destinations; return a
+  // specific kind so the UI can give a more useful message than "invalid".
+  if (isValidMuxedAddress(trimmed)) {
+    return { kind: "muxed" };
+  }
+
+  // Final verdict via the existing checksum-validated address check.
+  if (!isValidAddress(trimmed)) {
+    return { kind: "invalid" };
+  }
+
+  return { kind: "ok", address: trimmed };
+}
+
 /** Maximum memo length in bytes, per the Stellar protocol. */
 export const MAX_MEMO_BYTES = 28;
 
@@ -25,6 +107,17 @@ export function isValidAddress(address: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Split a valid account address into exact four-character groups.
+ *
+ * @returns the groups for a valid address, or null for invalid input.
+ */
+export function groupAddressFingerprint(address: string): string[] | null {
+  const trimmed = address.trim();
+  if (!isValidAddress(trimmed)) return null;
+  return trimmed.match(/.{1,4}/g);
 }
 
 /**
@@ -109,10 +202,38 @@ export function isAmountWithinBalance(amount: string, spendable: string): boolea
 }
 
 /**
+ * Calculate a percentage of spendable in basis points, rounded down to the
+ * nearest stroop. Returns null when the input is invalid or the result is zero.
+ */
+export function percentageOfSpendable(
+  spendable: string,
+  basisPoints: number
+): string | null {
+  const trimmed = spendable.trim();
+  if (
+    !AMOUNT_PATTERN.test(trimmed) ||
+    !Number.isSafeInteger(basisPoints) ||
+    basisPoints <= 0 ||
+    basisPoints > 10_000
+  ) {
+    return null;
+  }
+
+  const result = (toStroops(trimmed) * BigInt(basisPoints)) / 10_000n;
+  return result === 0n ? null : stroopsToAmount(result);
+}
+
+/**
  * Compare two decimal amount strings exactly.
  *
  * @returns negative if a < b, 0 if equal, positive if a > b.
  */
+/** Exact fee-aware maximum: spendable minus fee, floored at zero. */
+export function spendableAfterFee(spendable: string, fee: string): string {
+  const stroops = toStroops(spendable.trim()) - toStroops(fee.trim());
+  return stroopsToAmount(stroops > 0n ? stroops : 0n);
+}
+
 export function compareAmounts(a: string, b: string): number {
   const scale = (value: string): bigint => {
     const [whole, frac = ""] = value.split(".");

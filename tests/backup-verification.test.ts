@@ -13,7 +13,7 @@ import {
   saveBackupVerification,
   secretMatchesPublicKey,
   type BackupStorage,
-} from "../lib/wallet/backup";
+} from "../lib/backup-verification";
 
 const keypair = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 9));
 const SECRET = keypair.secret();

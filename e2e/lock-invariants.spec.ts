@@ -23,6 +23,7 @@ const PROTECTED_ROUTES = [
   "/anchors",
   "/market",
   "/swap",
+  "/receive-request",
   "/status",
 ];
 
