@@ -11,6 +11,11 @@ import { createWallet, finalizeWallet, isValidSecretKey } from "../../lib/wallet
 import { MIN_PASSWORD_LENGTH } from "../../lib/wallet/keystore";
 import { friendlyErrorMessage } from "../../lib/errors";
 import { recordBackupConfirmed } from "../../lib/wallet/security-log";
+import { BackupVerification } from "../../components/BackupVerification";
+import {
+  saveBackupVerification,
+  type BackupVerificationStatus,
+} from "../../lib/wallet/backup";
 
 /**
  * The recovery guide lives in the repository docs; the app does not serve
@@ -20,7 +25,7 @@ import { recordBackupConfirmed } from "../../lib/wallet/security-log";
 const RECOVERY_GUIDE_URL = "https://github.com/NoctraHQ/Nyx/blob/main/docs/recovery.md";
 
 /** Which step of the setup flow the user is on. */
-type Stage = "choice" | "backup" | "password";
+type Stage = "choice" | "backup" | "verify" | "password";
 
 /**
  * Wallet setup: create a brand-new keypair (with a one-time secret key
@@ -40,6 +45,8 @@ export default function CreateWalletPage() {
   const [importValue, setImportValue] = useState("");
   const [importError, setImportError] = useState<string | null>(null);
   const [confirmedBackup, setConfirmedBackup] = useState(false);
+  const [backupOutcome, setBackupOutcome] =
+    useState<BackupVerificationStatus>("unverified");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -72,10 +79,22 @@ export default function CreateWalletPage() {
   const continueFromBackup = () => {
     if (!confirmedBackup || !secretKey) return;
     // Records the confirmation tick only — not proof the backup is
-    // correct (Nyx has no re-entry verification surface). See #25.
+    // correct; guided re-entry verification (#29) follows. See #25.
     recordBackupConfirmed();
     setError(null);
-    setStage("password");
+    // Guided verification (issue #29): reproduce the secret from the
+    // offline backup before a password is set. Skipping is explicit and
+    // recorded as unverified; creation cannot silently skip this step.
+    setStage("verify");
+  };
+
+  const restartCreate = () => {
+    setSecretKey(null);
+    setPublicKey(null);
+    setConfirmedBackup(false);
+    setBackupOutcome("unverified");
+    setError(null);
+    setStage("choice");
   };
 
   const submit = async () => {
@@ -101,7 +120,10 @@ export default function CreateWalletPage() {
     setBusy(true);
     setError(null);
     try {
-      await finalizeWallet(secret, password);
+      const address = await finalizeWallet(secret, password);
+      // Non-secret flag only; import proves possession, create records the
+      // verification outcome (verified or explicitly skipped).
+      saveBackupVerification(mode === "import" ? "verified" : backupOutcome, address);
       // Scrub the plaintext key and password from this component's state.
       setSecretKey(null);
       setImportValue("");
@@ -189,13 +211,33 @@ export default function CreateWalletPage() {
               onChange={(e) => setConfirmedBackup(e.target.checked)}
               className="mt-0.5 accent-blush-500"
             />
-            I&apos;ve saved my secret key somewhere safe.
+            I&apos;ve saved my secret key somewhere safe, offline — not as a screenshot or
+            photo.
           </label>
           <div className="mt-4">
             <Button onClick={continueFromBackup} disabled={!confirmedBackup}>
               Continue
             </Button>
           </div>
+        </Card>
+      )}
+
+      {stage === "verify" && secretKey && (
+        <Card>
+          <CardTitle>Verify your backup</CardTitle>
+          <BackupVerification
+            mode="create"
+            createdSecret={secretKey}
+            onVerified={() => {
+              setBackupOutcome("verified");
+              setStage("password");
+            }}
+            onSkip={() => {
+              setBackupOutcome("unverified");
+              setStage("password");
+            }}
+            onRestart={restartCreate}
+          />
         </Card>
       )}
 

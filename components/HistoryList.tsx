@@ -23,6 +23,8 @@ import {
   groupHistoryEntries,
 } from "../lib/history/grouping";
 import { deriveAccountLifecycle, describeLifecycleError } from "../lib/stellar/lifecycle";
+import { TxStatusList, useTrackedTransactions } from "./TxStatusPanel";
+import { trackedHistoryBadge } from "../lib/history/tx-status";
 
 function formatRowHeadline(entry: HistoryOperationEntry): string {
   const asset = entry.assetCode === "native" ? "XLM" : entry.assetCode;
@@ -119,6 +121,9 @@ export function HistoryList({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [fallback, setFallback] = useState<{ id: string; text: string } | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  // Tracked submissions reconcile against loaded history rows (issue #74).
+  const tracked = useTrackedTransactions(entries);
+  const trackedByHash = new Map(tracked.map((t) => [t.hash, t]));
 
   const activeAccountRef = useRef<string | null>(publicKey);
   const initialRequestId = useRef(0);
@@ -371,6 +376,8 @@ export function HistoryList({
         </div>
       )}
 
+      <TxStatusList entries={tracked} />
+
       {initialError && !notFunded && (
         <div
           role="alert"
@@ -424,7 +431,10 @@ export function HistoryList({
                             ? "Self"
                             : formatOperationTypeLabel(entry.operationType);
                   return (
-                    <li key={entry.id} className="py-3">
+                    <li
+                      key={entry.id}
+                      className={`py-3 ${trackedByHash.has(entry.hash) ? "rounded-xl bg-blush-50 px-2" : ""}`}
+                    >
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
@@ -450,6 +460,15 @@ export function HistoryList({
                             >
                               {directionBadge}
                             </Badge>
+                            {(() => {
+                              const badge = trackedHistoryBadge(
+                                entry.successful,
+                                trackedByHash.get(entry.hash)?.status
+                              );
+                              return badge ? (
+                                <Badge tone={badge.tone}>{badge.label}</Badge>
+                              ) : null;
+                            })()}
                           </div>
                           {subline && (
                             <p className="mt-0.5 break-words text-xs text-dim">

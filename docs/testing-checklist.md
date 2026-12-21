@@ -570,3 +570,118 @@ separate follow-up audit.
       copy/refresh outcomes, and error alerts.
 - [ ] Resize to 320px / 200% zoom → no horizontal overflow, controls remain
       reachable and ≥44px tall.
+
+## 27. Soroban transaction inspector (issue #69)
+
+Automated coverage is `tests/soroban-inspect.test.ts` (fixture XDRs:
+decoding, every risk rule triggering and non-triggering, fee-bump,
+nested auth depth bound, exotic ScVal keys, cannot-review states,
+component rendering) and `tests/components/soroban-tx-preview.test.tsx`
+(live-ledger wiring with mocked fetch: near-expiry/expired against the
+fetched ledger, loading and unavailable/wrong-network states that do not
+block review, explicit-ledger prop disabling the fetch, pasted XDR never
+sent). Manual pass:
+
+- [ ] Contracts page → paste a Soroban invocation envelope XDR → call,
+      authorisations, footprint, and fees sections decode; raw XDR
+      view/copy works; there is no sign/approve/submit affordance. The
+      only network requests in DevTools are the read-only RPC
+      `getHealth`/`getLatestLedger`/`getNetwork` checks, and the status
+      line names the current ledger expiry was checked against.
+- [ ] Block the RPC endpoint → the review still renders and the status
+      line says authorisation expiry could not be checked (unknown, not
+      safe).
+- [ ] Paste garbage / a classic payment envelope → explicit
+      "Cannot fully decode" state, no partial preview presented as safe.
+- [ ] Auth entry for another account, expired/near-expiry auth, write
+      footprint on a held asset contract, and a fee above threshold each
+      show a plain-language warning with technical detail.
+- [ ] Mixed transaction (invocation + classic operations, e.g. a payment
+      or account merge): every non-Soroban operation is decoded and listed
+      under "Other operations in this transaction" with a mixed-transaction
+      warning; an operation type Nyx cannot decode blocks review entirely.
+- [ ] Auth entry with delegate signers: delegates (including nested) are
+      listed by address with a danger warning.
+
+## 28. Submitted-transaction status tracking (issue #74)
+
+Automated coverage is `tests/tx-status.test.ts` (mocked Horizon sequences:
+404→confirmed, failed result codes, timeout/unknown, prune/cap, lock
+stop, history reconciliation). Manual pass on testnet:
+
+- [ ] Send a payment → status shows pending, then confirmed, and the
+      history row is highlighted as tracked/confirmed.
+- [ ] Reload mid-pending → tracking resumes and resolves; resolved items
+      are pruned and storage stays capped (`nyx.tx-status.v1`, no secret).
+- [ ] Force a failure (e.g. recipient without trustline) → failed state
+      with a plain-language reason, not endless pending.
+- [ ] Lock while pending → polling stops; only hash-level status remains.
+      Unlock → polling resumes and resolves (poll registry regression:
+      entries changes/re-renders must neither kill nor duplicate a poll).
+- [ ] Tracked submissions belong to the submitting account: another
+      wallet on the same browser sees none of them, and logout erases
+      `nyx.tx-status.v1` entirely.
+- [ ] A failed tracked transaction shows a failed badge in history, never
+      "confirmed".
+- [ ] Nothing ever auto-resubmits: a failed/unknown transaction requires a
+      fresh, user-confirmed send.
+
+## 29. Guided backup verification (issue #29)
+
+Automated coverage is `tests/backup-verification.test.ts` (flag storage,
+create/later checks, component rendering asserting no secret in DOM).
+Manual pass:
+
+- [ ] Create a wallet → after the one-time secret display, verification
+      requires typing the secret from the offline backup (masked, paste
+      disabled by policy so it proves the recorded backup). Wrong entries
+      count toward the attempt limit; exhausting it pauses verification
+      without locking the user out of the new wallet.
+- [ ] Skip → creation completes only after the explicit skip, the header
+      shows "Backup unverified — verify", and Status → Backup
+      verification offers the later-verify path.
+- [ ] Later-verify with the correct backup clears the indicator; the
+      input is cleared on lock/navigation and never appears in
+      localStorage, the DOM after entry, console, or network.
+- [ ] Copy warns against screenshots/photos/cloud notes and states Nyx
+      will never ask for the secret key. Fully keyboard/screen-reader
+      operable (labels, aria-live errors).
+- [ ] Maintainer confirms no new secret-display or secret-handling
+      surface was introduced (later-verify derives the public key from the
+      re-entered secret in memory only).
+
+## 30. Lock-state invariant matrix (issue #21)
+
+Automated coverage is `tests/lock-invariants.test.ts` over the pure
+decision table in `lib/wallet/gate.ts` (mocked fetch counters, no real
+timers/network; failure messages name route + invariant),
+`tests/wallet-provider.test.ts` rendering the real `WalletProvider` +
+`WalletGate` with mocked session/Horizon (nothing sensitive before
+unlock, refresh refuses to fetch while locked, logout erases tracked
+submissions), and `e2e/lock-invariants.spec.ts` driving the real
+provider/gate in a browser (every protected route redirects while
+locked with zero Horizon account fetches; back button after lock does
+not resurrect the dashboard). The matrix was
+verified to catch a deliberately broken gate (locked renders protected
+routes) in a scratch check: 17 tests failed, then passed again after
+reverting. New routes must extend this table and `ROUTE_MATRIX`.
+
+| Route         | Access    | Locked-state expectation                                                                                                            |
+| ------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `/`           | protected | Renders nothing (no balances/history/address/skeletons), redirects to `/unlock` (`/create` if no wallet); no Horizon account fetch. |
+| `/send`       | protected | Renders nothing (no form/balances/address), redirects as above; no fetch.                                                           |
+| `/receive`    | protected | Renders nothing (no address/QR), redirects as above; no fetch.                                                                      |
+| `/streams`    | protected | Renders nothing, redirects as above; no Horizon/RPC account fetch.                                                                  |
+| `/trustlines` | protected | Renders nothing (no trustline balances), redirects as above; no fetch.                                                              |
+| `/contracts`  | protected | Renders nothing, redirects as above; no simulation/RPC fetch while locked.                                                          |
+| `/anchors`    | protected | Renders nothing, redirects as above; no anchor/Horizon fetch while locked.                                                          |
+| `/market`     | protected | Renders nothing, redirects as above; no Horizon fetch while locked.                                                                 |
+| `/swap`       | protected | Renders nothing, redirects as above; no Horizon fetch while locked.                                                                 |
+| `/status`     | protected | Renders nothing, redirects as above; backup verification needs an unlocked session.                                                 |
+| `/create`     | public    | Setup flow only; no existing balances/history; wallet replacement warned explicitly.                                                |
+| `/unlock`     | public    | Unlock form with short stored address only; no balances/history/fetch before unlock.                                                |
+
+Manual spot-checks: direct URL while locked, lock while on page,
+unlock-then-lock in another tab, back/forward and bfcache restore after
+lock, reload while locked, corrupted session state, and a slow Horizon
+response arriving after lock — none may render or fetch sensitive data.

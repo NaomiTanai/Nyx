@@ -31,6 +31,8 @@ import { friendlyErrorMessage } from "../lib/errors";
 import { describeLifecycleError } from "../lib/stellar/lifecycle";
 import { AddressBook } from "./AddressBook";
 import { browserContactStore, type Contact } from "../lib/contacts";
+import { trackSubmittedTransaction } from "../lib/history/tx-status";
+import { TxStatusPanel } from "./TxStatusPanel";
 
 /**
  * Federation lookup state for a `name*domain` destination. A resolution is
@@ -370,6 +372,17 @@ export function SendForm() {
         baseFee: baseFee?.toString(),
       });
       const hash = await signAndSubmit(tx);
+      // Track the submitted hash (non-secret) until confirmed/failed/unknown;
+      // tracking never resubmits anything (issue #74).
+      trackSubmittedTransaction({
+        hash,
+        account: publicKey,
+        submittedAt: Date.now(),
+        type: "payment",
+        amount: amount.trim(),
+        assetCode: asset.assetCode,
+        counterparty: resolution ? resolution.accountId : destination.trim(),
+      });
       setTxHash(hash);
       setStage("done");
       // Rate-limited balance refresh (never faster than 10s).
@@ -418,6 +431,9 @@ export function SendForm() {
         <CardTitle>Payment sent</CardTitle>
         <p className="text-sm text-success">The network accepted your transaction.</p>
         <p className="mt-3 break-all font-mono text-xs text-dim">{txHash}</p>
+        <div className="text-left">
+          <TxStatusPanel hash={txHash} />
+        </div>
         <div className="mt-4 flex justify-center gap-3">
           <a
             href={explorerTxUrl(txHash)}

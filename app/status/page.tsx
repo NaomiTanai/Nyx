@@ -18,6 +18,8 @@ import {
   buildAccountSummary,
   serializeAccountSummary,
 } from "../../lib/account-summary";
+import { BackupVerification } from "../../components/BackupVerification";
+import { loadBackupVerification, saveBackupVerification } from "../../lib/wallet/backup";
 
 /**
  * Build/network transparency page.
@@ -33,9 +35,21 @@ const BUILD_COMMIT = process.env.NEXT_PUBLIC_COMMIT_SHA ?? "local";
 type CheckState = "idle" | "checking" | "ok" | "error";
 
 export default function StatusPage() {
-  const { publicKey, accountLabel, setAccountLabel, clearAccountLabel, walletStatus, balances, reserve, notFunded, status, fetchedAt } = useWallet();
+  const {
+    publicKey,
+    accountLabel,
+    setAccountLabel,
+    clearAccountLabel,
+    walletStatus,
+    balances,
+    reserve,
+    notFunded,
+    status,
+    fetchedAt,
+  } = useWallet();
   const [labelDraft, setLabelDraft] = useState(accountLabel ?? "");
   const [labelError, setLabelError] = useState<string | null>(null);
+  const [backupVerified, setBackupVerified] = useState<boolean | null>(null);
   const [state, setState] = useState<CheckState>("idle");
   const [detail, setDetail] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -44,6 +58,13 @@ export default function StatusPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sync local editor with wallet label from provider
     setLabelDraft(accountLabel ?? "");
   }, [accountLabel]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- syncing from localStorage (external system)
+    setBackupVerified(
+      publicKey ? loadBackupVerification(publicKey)?.status === "verified" : null
+    );
+  }, [publicKey]);
 
   const checkHorizon = async () => {
     setState("checking");
@@ -158,8 +179,8 @@ export default function StatusPage() {
         <Card>
           <CardTitle>Account nickname</CardTitle>
           <p className="mb-3 text-sm text-dim">
-            This nickname stays in this browser and is tied to this wallet. Your
-            public address remains the account identity.
+            This nickname stays in this browser and is tied to this wallet. Your public
+            address remains the account identity.
           </p>
           <form
             onSubmit={(event) => {
@@ -247,6 +268,35 @@ export default function StatusPage() {
       </Card>
 
       <SecurityActivity />
+      <div id="backup">
+        <Card>
+          <CardTitle>Backup verification</CardTitle>
+          {walletStatus !== "unlocked" || !publicKey ? (
+            <p className="text-sm text-dim">
+              Unlock your wallet to check or verify your backup.
+            </p>
+          ) : backupVerified ? (
+            <p className="text-sm text-success" aria-live="polite">
+              Your backup is verified for this wallet. Keep it offline; Nyx will never ask
+              for it.
+            </p>
+          ) : (
+            <>
+              <p className="mb-3 text-sm text-danger">
+                This wallet&apos;s backup is not verified yet.
+              </p>
+              <BackupVerification
+                mode="later"
+                publicKey={publicKey}
+                onVerified={() => {
+                  saveBackupVerification("verified", publicKey);
+                  setBackupVerified(true);
+                }}
+              />
+            </>
+          )}
+        </Card>
+      </div>
 
       <div className="text-center">
         <Link

@@ -29,6 +29,8 @@ import {
   loadAssetMetadata,
   type AssetMetadata,
 } from "../lib/stellar/asset-metadata";
+import { trackSubmittedTransaction } from "../lib/history/tx-status";
+import { TxStatusPanel } from "./TxStatusPanel";
 import { AssetSearch } from "./AssetSearch";
 import { TrustlineLimitsDashboard } from "./TrustlineLimitsDashboard";
 
@@ -154,6 +156,7 @@ export function TrustlineManager() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState<"add" | string | null>(null);
   const [result, setResult] = useState<string | null>(null);
+  const [resultHash, setResultHash] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   // Merged-while-viewing detection for this view (see lifecycle.ts).
@@ -287,6 +290,8 @@ export function TrustlineManager() {
         assetIssuer: issuer,
       });
       const hash = await signAndSubmit(tx);
+      recordTrustlineTx(hash, publicKey, "trustline-add", code, issuer);
+      setResultHash(hash);
       setResult(`Trustline added. Tx: ${hash.slice(0, 16)}…`);
       setCode("");
       setIssuer("");
@@ -317,6 +322,8 @@ export function TrustlineManager() {
         balance: issued.find((b) => b.assetIssuer === assetIssuer)?.total ?? "0",
       });
       const hash = await signAndSubmit(tx);
+      recordTrustlineTx(hash, publicKey, "trustline-remove", assetCode, assetIssuer);
+      setResultHash(hash);
       setResult(`Trustline removed. Tx: ${hash.slice(0, 16)}…`);
       setConfirmRemove(null);
       await refresh();
@@ -569,6 +576,7 @@ export function TrustlineManager() {
             </div>
           )}
           {result && <p className="text-sm text-success">{result}</p>}
+          {resultHash && <TxStatusPanel hash={resultHash} />}
           {error && <p className="text-sm text-danger">{error}</p>}
           <div>
             <Button
@@ -590,4 +598,22 @@ export function TrustlineManager() {
       </Card>
     </div>
   );
+}
+
+/** Record a submitted trustline transaction for status tracking (#74). */
+function recordTrustlineTx(
+  hash: string,
+  account: string,
+  type: "trustline-add" | "trustline-remove",
+  assetCode: string,
+  counterparty: string
+): void {
+  trackSubmittedTransaction({
+    hash,
+    account,
+    submittedAt: Date.now(),
+    type,
+    assetCode,
+    counterparty,
+  });
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 
@@ -9,6 +9,7 @@ import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
 import { stellarConfig } from "../lib/stellar/config";
 import { RpcHealthBadge } from "./RpcHealthBadge";
+import { clearBackupVerification, loadBackupVerification } from "../lib/wallet/backup";
 
 const TABS = [
   { href: "/", label: "Dashboard" },
@@ -47,6 +48,15 @@ export function Header() {
   }
 
   const isCreate = pathname === "/create" || pathname === "/unlock";
+  const [backupUnverified, setBackupUnverified] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- syncing from localStorage (external system)
+    setBackupUnverified(
+      walletStatus === "unlocked" &&
+        publicKey !== null &&
+        loadBackupVerification(publicKey)?.status !== "verified"
+    );
+  }, [walletStatus, publicKey, pathname]);
 
   const closeConfirm = useCallback(() => {
     setConfirmOpen(false);
@@ -55,6 +65,7 @@ export function Header() {
 
   const doLogout = () => {
     if (!acknowledged) return;
+    clearBackupVerification();
     logout();
     closeConfirm();
     router.replace("/create");
@@ -94,6 +105,14 @@ export function Header() {
           <span className="rounded-full bg-blush-100 px-2.5 py-0.5 text-xs font-medium text-blush-700">
             {stellarConfig.name}
           </span>
+          {backupUnverified && (
+            <Link
+              href="/status#backup"
+              className="rounded-full bg-danger/10 px-2.5 py-0.5 text-xs font-medium text-danger"
+            >
+              Backup unverified — verify
+            </Link>
+          )}
           {publicKey && (
             <div className="flex items-center gap-2">
               {accountLabel && (

@@ -411,7 +411,6 @@ allowlisted `testanchor.stellar.org` origin only**; any future anchor needs
 its own sign-off, and an integration that does not need the postMessage
 callback must use `noopener` instead.
 
-
 ## Security status
 
 Nyx is experimental and intended for Stellar testnet use. It has not had a
@@ -433,6 +432,7 @@ account, asset, search, and transaction data needed to serve those requests,
 as well as ordinary connection metadata such as the client's IP address.
 Submitted transactions are signed before they reach Horizon; the plaintext
 secret key and wallet password are not sent to Horizon.
+
 ### Issuer metadata via stellar.toml (SEP-0001, issue #45)
 
 Balance and trustline rows are enriched with issuer-declared name,
@@ -493,3 +493,32 @@ failed (stale)" when served from expired cache after a failed refresh).
   malformed TOML, a CORS refusal, or any fetch failure degrades to the
   bare code+issuer row — enrichment is asynchronous, never blocks
   rendering, and never surfaces an error.
+
+## Soroban inspection, tx tracking, backup verification (issues #69, #74, #29)
+
+- **Transaction inspector (#69):** `lib/soroban/inspect.ts` decodes a
+  pasted envelope locally — no signing, submission, or approve
+  affordance, and the pasted XDR is never sent anywhere. The only
+  network calls are the read-only RPC `getHealth` / `getLatestLedger` /
+  `getNetwork` checks (#230) that supply the current ledger for the
+  auth-expiry warning; a wrong-network or unreachable RPC leaves expiry
+  explicitly unchecked rather than assumed safe, and never blocks the
+  rest of the review. Anything undecodable is an explicit
+  cannot-review state, never a partial pass. Future signing must reuse
+  this review surface and its warnings (foreign/expired auth, write
+  footprint on held asset contracts, fee threshold, unknown host
+  function).
+- **Submitted-transaction tracking (#74):** only hash, submitted-at,
+  type, amount/asset, and counterparty are persisted
+  (`nyx.tx-status.v1`, capped and pruned). Tracking never resubmits,
+  rebuilds, or re-signs; a 404 inside the pending window is pending,
+  then unknown with an explorer link — never success. Polling stops on
+  lock.
+- **Backup verification (#29):** the create flow's existing one-time
+  secret display remains the only secret-display surface. Verification
+  re-entry is masked, paste-disabled, attempt-limited, compared in
+  memory only, and cleared on lock/navigation; only a non-secret
+  verified/unverified flag keyed to the public key is persisted.
+  Later-verify derives the public key from the re-entered secret
+  transiently — maintainer confirmation of this handling is requested
+  before merge, per the issue.
